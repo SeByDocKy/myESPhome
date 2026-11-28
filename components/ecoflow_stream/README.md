@@ -13,7 +13,7 @@ The register map is generated from the official EcoFlow integration [ha-ecoflow-
 | `stream5000`    | STREAM 5000    | `ES21`        |
 | `stream_ac5000` | STREAM AC 5000 | `ES22`        |
 
-Both share the same register map. Older STREAM units are only reachable as part of a system that includes one of these two.
+Both share the same register map, except that the AC 5000 has no PV input: `dc_channels.pv0` to `pv3` are accepted and ignored with `model: stream_ac5000`. Older STREAM units are only reachable as part of a system that includes one of these two.
 
 ## Device prerequisites
 
@@ -26,6 +26,8 @@ Both share the same register map. Older STREAM units are only reachable as part 
 ```
 tcp_uart → modbus_tcp_uart → modbus → modbus_controller (fast + slow) → ecoflow_stream (hub) → platforms
 ```
+
+The package [`device_modbus_tcp.yaml`](https://github.com/SeByDocKy/pvbrain2/blob/main/pvbrain2/base/device_modbus_tcp.yaml) declares the pull requests, `tcp_uart`, `modbus_tcp_uart` and `modbus` at once (see `test_ecoflow_stream5000_tcp.yaml`). The same by hand is detailed below.
 
 `modbus_tcp_uart` is still an ESPHome pull request. At the time of writing, PRs #20061 and #20198 compile with ESPHome **2026.12.0-dev** and **not with 2026.11.1**.
 
@@ -99,7 +101,7 @@ binary_sensor:
       name: ${name}_modbus_connection
 ```
 
-Every entity is listed in the [Entity reference](#entity-reference). Ready to use packages: `code/device_ecoflow_stream5000.yaml` and `code/device_ecoflow_stream_ac5000.yaml` (controls commented out).
+Every entity is listed in the [Entity reference](#entity-reference). A ready to use package serves both models: `code/device_ecoflow_stream.yaml`.
 
 ### Hub options
 

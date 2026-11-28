@@ -20,7 +20,7 @@ from esphome.const import CONF_ID
 from esphome.core import CORE
 import esphome.final_validate as fv
 
-from .registers import MODEL_NAMES, REGISTERS
+from .registers import IGNORED, MODEL_NAMES, REGISTERS
 
 CODEOWNERS = ["@SeByDocKy"]
 AUTO_LOAD = ["modbus_controller"]
@@ -228,7 +228,7 @@ def final_validate_platform(platform, tree, specs):
         model = final_validate_hub_model(config[CONF_ECOFLOW_STREAM_ID])
         available = REGISTERS[model]["specs"][platform]
         for key, path, _conf in walk_config(tree, config):
-            if key in specs and key not in available:
+            if key in specs and key not in available and key not in IGNORED.get(model, ()):
                 others = [MODEL_NAMES[m] for m in MODELS if key in REGISTERS[m]["specs"][platform]]
                 raise cv.Invalid(
                     f"'{'.'.join(path)}' is not available on the {MODEL_NAMES[model]} (model: {model}). "

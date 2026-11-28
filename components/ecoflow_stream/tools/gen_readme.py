@@ -16,9 +16,8 @@ spec.loader.exec_module(registers)
 
 
 def build():
-    # The two models share the same map (checked below): one table
-    first, *others = registers.REGISTERS.values()
-    assert all(o == first for o in others), "the models differ: write one table per model"
+    # stream5000 has every register of both models
+    first = registers.REGISTERS["stream5000"]
     lines = ["| Entity (YAML key) | Platform | Address | Type | Unit | Scope | Poll |", "|---|---|---|---|---|---|---|"]
     rows = [(s["register"], p, k, s) for p, specs in first["specs"].items() for k, s in specs.items()]
     for reg, platform, key, s in sorted(rows, key=lambda r: r[0]):
@@ -72,7 +71,7 @@ def platform_block(platform):
                              ("discharge_power", "0.0 to 1.0 of the maximum discharge power")):
             lines += [f"    {key}:  # {comment}", f"      id: ecoflow_{key}"]
         return lines, 2
-    specs = next(iter(registers.REGISTERS.values()))["specs"][platform]
+    specs = registers.REGISTERS["stream5000"]["specs"][platform]
     tree = {}
     for s in specs.values():
         node = tree

@@ -20,6 +20,8 @@ ADDRESS_OFFSET = 40001
 HEARTBEAT_OFFSET = 0x025F  # written by the hub, not an entity
 
 MODELS = {"stream5000": "STREAM 5000", "stream_ac5000": "STREAM AC 5000"}
+# Keys absent from the STREAM AC 5000, accepted and ignored there so that one YAML serves both models
+AC_WITHOUT = tuple(f"dc_channels.pv{i}.power" for i in range(4))
 
 VTYPES = {"UINT16": ("U_WORD", 1), "INT16": ("S_WORD", 1), "UINT32": ("U_DWORD", 2), "FLOAT": ("FP32", 2),
           "STRING": ("RAW", 8)}
@@ -183,6 +185,10 @@ def main():
     source = next(ast.literal_eval(n.value) for n in tree.body
                   if isinstance(n, ast.Assign) and n.targets[0].id == "REGISTERS")
     registers = {model: {"specs": build(name, source)} for model, name in MODELS.items()}
+    # The official table lists the per input PV powers for both models, but the AC 5000 has no PV input.
+    # The system totals (dc_channels power / energy) stay: another unit of the system may have panels.
+    for key in AC_WITHOUT:
+        del registers["stream_ac5000"]["specs"]["sensor"][key]
 
     out = Path(__file__).resolve().parent.parent / "registers.py"
     header = f'''"""Register tables for the EcoFlow STREAM 5000 / STREAM AC 5000 (GENERATED - do not edit by hand).
@@ -199,6 +205,7 @@ https://github.com/ecoflow-oasis-official/ha-ecoflow-official version {version}
 
 '''
     body = "MODEL_NAMES = " + pprint.pformat(MODELS, sort_dicts=False) + "\n\n"
+    body += "IGNORED = " + pprint.pformat({"stream_ac5000": AC_WITHOUT}) + "\n\n"
     body += "REGISTERS = " + pprint.pformat(registers, sort_dicts=False, width=118) + "\n"
     out.write_text(header + body)
     print(f"wrote {out}:", {m: {p: len(s) for p, s in r["specs"].items()} for m, r in registers.items()})

@@ -1,8 +1,8 @@
 # EcoFlow STREAM 5000 (Modbus TCP).
 # Start read-only: leave the heartbeat switch off until the readings match the EcoFlow app.
 # Enable Modbus TCP in the EcoFlow app (device integration -> third-party control; "View only" is enough to read).
-# Modbus TCP goes through ESPHome PRs #20061 and #20198 (not merged yet). When written, they compiled with
-# ESPHome 2026.12.0-dev, NOT with 2026.11.1.
+# Modbus TCP goes through ESPHome PRs #20061 and #20198 (not merged yet), pulled in by device_modbus_tcp.yaml.
+# When written, they compiled with ESPHome 2026.12.0-dev, NOT with 2026.11.1.
 
 substitutions:
   name: test_ecoflow_stream5000
@@ -30,25 +30,6 @@ time:
   - platform: sntp
     id: my_time
 
-external_components:
-  - source: github://pr#20061
-    components: [modbus_tcp_uart]
-    refresh: 1h
-  - source: github://pr#20198
-    components: [ble_nus, tcp_uart, uart, usb_cdc_acm, usb_uart]
-    refresh: 1h
-  # - source: github://SeByDocKy/myESPhome
-    # components: [ecoflow_stream]
-
-tcp_uart:
-  - id: ecoflow_link
-    host: ${ecoflow_ip}
-    port: ${ecoflow_port}
-
-modbus_tcp_uart:
-  - id: ecoflow_uart
-    tcp_uart_id: ecoflow_link
-
 packages:
 
   modbus_0:
@@ -56,10 +37,11 @@ packages:
     ref: main
     refresh: 0s
     files:
-      - path: 'pvbrain2/base/device_modbus.yaml'
+      - path: 'pvbrain2/base/device_modbus_tcp.yaml'
         vars:
           modbus_id: 'modbus_0'
-          modbus_uart_id: ecoflow_uart
+          modbus_ip_address: ${ecoflow_ip}
+          modbus_ip_port: ${ecoflow_port}
           modbus_send_wait_time: '100ms'
           modbus_turnaround_time: '100ms'
 
