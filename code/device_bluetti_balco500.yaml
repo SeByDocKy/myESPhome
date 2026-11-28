@@ -49,6 +49,7 @@ sensor:
         name: ${name}_${bluetti_name}_ac_inverter_count
       output_power:
         name: ${name}_${bluetti_name}_ac_output_power
+        id: ${bluetti_name}_ac_output_power
       grid_power:
         name: ${name}_${bluetti_name}_ac_grid_power
       inverter_power:
@@ -222,6 +223,29 @@ sensor:
             name: ${name}_${bluetti_name}_battery_pack0_time_to_full
           time_to_empty:
             name: ${name}_${bluetti_name}_battery_pack0_time_to_empty
+
+  - platform: total_daily_energy
+    name: ${name}_${bluetti_name}_energy_today
+    id: ${bluetti_name}_energy_today
+    power_id: ${bluetti_name}_ac_output_power
+    unit_of_measurement: 'kWh'
+    accuracy_decimals: 1
+    method: right
+    restore: true
+    filters:
+        # Multiplication factor from W to kW is 0.001
+      - multiply: 0.001
+    icon: mdi:counter
+    
+  - platform: template
+    name: ${name}_${bluetti_name}_energy_yesterday
+    id: ${bluetti_name}_energy_yesterday
+    unit_of_measurement: 'kWh'
+    accuracy_decimals: 1
+    icon: mdi:counter
+    # update_interval: ${hms_inverter_template_update}
+    lambda: |-
+      return (id(${bluetti_name}_energy_yesterday).state = id(${bluetti_name}_energy_yesterday_global));            
 
 text_sensor:
   - platform: bluetti
