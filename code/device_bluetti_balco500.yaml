@@ -2,6 +2,23 @@
 # Package vars: bluetti_name, bluetti_id, bluetti_modbus_controller (id of the modbus bus), bluetti_modbus_address,
 # bluetti_fast_update_interval, bluetti_slow_update_interval. Keep the entities you need.
 
+globals:
+  - id: ${bluetti_name}_energy_yesterday_global
+    type: float
+    restore_value: yes
+    
+time:
+  - platform: sntp
+    id: !extend my_time
+    on_time:
+      - seconds: ${my_second}
+        minutes: ${my_minute}
+        hours: ${my_hours}
+        then:  
+          - globals.set:
+              id: ${bluetti_name}_energy_yesterday_global
+              value: !lambda return ( id(${bluetti_name}_energy_yesterday_global) =  float( id(${bluetti_name}_energy_today).state) );
+
 external_components:
   - source: github://SeByDocKy/myESPhome
     components: [bluetti]
