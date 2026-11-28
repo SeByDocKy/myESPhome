@@ -4,6 +4,7 @@
 # Start read-only (auto_third_party_control: false) and compare the readings with the Anker app before any write.
 # Modbus TCP goes through the serial-over-TCP components of ESPHome PRs #20061 and #20198 (not merged yet: their
 # syntax is the one announced for them). Enable "Modbus TCP" in the Anker app (Three-Party Control Settings).
+# The pull requests, tcp_uart, modbus_tcp_uart and the modbus bus are declared by pvbrain2's device_modbus_tcp.yaml.
 
 substitutions:
   name: test_sb4_tcp
@@ -34,39 +35,21 @@ time:
   - platform: sntp
     id: my_time
 
-external_components:
-  - source: github://pr#20061
-    components: [modbus_tcp_uart]
-    refresh: 1h
-  - source: github://pr#20198
-    components: [ble_nus, tcp_uart, uart, usb_cdc_acm, usb_uart]
-    refresh: 1h
-  # - source: github://SeByDocKy/myESPhome
-    # components: [anker_solix]
-
-tcp_uart:
-  - id: anker_link
-    host: ${anker_ip}
-    port: ${anker_port}
-
-modbus_tcp_uart:
-  - id: anker_uart
-    tcp_uart_id: anker_link
-       
 packages:
 
   modbus_0:
-    url: https://github.com/SeByDocKy/pvbrain2/
+    url: https://github.com/SeByDocKy/pvbrain2
     ref: main
     refresh: 0s
-    files: 
-      - path: 'pvbrain2/base/device_modbus.yaml'
+    files:
+      - path: 'pvbrain2/base/device_modbus_tcp.yaml'
         vars:
           modbus_id: 'modbus_0'
-          modbus_uart_id: anker_uart
+          modbus_ip_address: ${anker_ip}
+          modbus_ip_port: ${anker_port}
           modbus_send_wait_time: '100ms'
           modbus_turnaround_time: '100ms'
-  
+
   sb4:
     url: https://github.com/SeByDocKy/myESPhome/
     ref: main

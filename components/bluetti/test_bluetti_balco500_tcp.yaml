@@ -4,6 +4,7 @@
 # serial-over-TCP components of ESPHome PRs #20061 and #20198 (not merged yet: their syntax is the one announced for
 # them).
 # The controls are written with function code 06. The switches do not restore any state at boot.
+# The pull requests, tcp_uart, modbus_tcp_uart and the modbus bus are declared by pvbrain2's device_modbus_tcp.yaml.
 
 substitutions:
   name: test_balco500_tcp
@@ -31,36 +32,18 @@ time:
   - platform: sntp
     id: my_time
 
-external_components:
-  - source: github://pr#20061
-    components: [modbus_tcp_uart]
-    refresh: 1h
-  - source: github://pr#20198
-    components: [ble_nus, tcp_uart, uart, usb_cdc_acm, usb_uart]
-    refresh: 1h
-  # - source: github://SeByDocKy/myESPhome
-    # components: [bluetti]
-
-tcp_uart:
-  - id: bluetti_link
-    host: ${bluetti_ip}
-    port: ${bluetti_port}
-
-modbus_tcp_uart:
-  - id: bluetti_uart
-    tcp_uart_id: bluetti_link
-
 packages:
 
   modbus_0:
-    url: https://github.com/SeByDocKy/pvbrain2/
+    url: https://github.com/SeByDocKy/pvbrain2
     ref: main
     refresh: 0s
     files:
-      - path: 'pvbrain2/base/device_modbus.yaml'
+      - path: 'pvbrain2/base/device_modbus_tcp.yaml'
         vars:
           modbus_id: 'modbus_0'
-          modbus_uart_id: bluetti_uart
+          modbus_ip_address: ${bluetti_ip}
+          modbus_ip_port: ${bluetti_port}
           modbus_send_wait_time: '100ms'
           modbus_turnaround_time: '100ms'
 
