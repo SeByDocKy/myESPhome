@@ -19,6 +19,24 @@
 #   ${ecoflow_name}_battery_power, ${ecoflow_name}_ac_grid_power, ${ecoflow_name}_ac_home_power,
 #   ${ecoflow_name}_system_master
 
+
+globals:
+  - id: ${ecoflow_name}_energy_yesterday_global
+    type: float
+    restore_value: yes
+    
+time:
+  - platform: sntp
+    id: !extend my_time
+    on_time:
+      - seconds: ${my_second}
+        minutes: ${my_minute}
+        hours: ${my_hours}
+        then:  
+          - globals.set:
+              id: ${ecoflow_name}_energy_yesterday_global
+              value: !lambda return ( id(${ecoflow_name}_energy_yesterday_global) =  float( id(${ecoflow_name}_energy_today).state) );
+
 defaults:
   ecoflow_battery_power_charge_sign: positive
 
@@ -163,6 +181,30 @@ sensor:
       name: ${name}_${ecoflow_name}_system_online_device_count
     device_fault_count:
       name: ${name}_${ecoflow_name}_device_fault_count
+
+
+  - platform: total_daily_energy
+    name: ${name}_${ecoflow_name}_energy_today
+    id: ${ecoflow_name}_energy_today
+    power_id: ${ecoflow_name}_ac_home_power
+    unit_of_measurement: 'kWh'
+    accuracy_decimals: 1
+    method: right
+    restore: true
+    filters:
+        # Multiplication factor from W to kW is 0.001
+      - multiply: 0.001
+    icon: mdi:counter
+    
+  - platform: template
+    name: ${name}_${ecoflow_name}_energy_yesterday
+    id: ${ecoflow_name}_energy_yesterday
+    unit_of_measurement: 'kWh'
+    accuracy_decimals: 1
+    icon: mdi:counter
+    # update_interval: ${hms_inverter_template_update}
+    lambda: |-
+      return (id(${ecoflow_name}_energy_yesterday).state = id(${ecoflow_name}_energy_yesterday_global));      
 
 text_sensor:
   - platform: ecoflow_stream
