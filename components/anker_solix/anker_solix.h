@@ -19,6 +19,13 @@
 #include <string>
 #include <vector>
 
+// Entity name as a "%s" log argument: get_name() is deprecated since ESPHome 2026.11 (get_log_name() replaces it).
+#if defined(ESPHOME_VERSION_CODE) && ESPHOME_VERSION_CODE >= VERSION_CODE(2026, 11, 0)
+#define ANKER_SOLIX_LOG_NAME(entity) LOG_STR_ARG((entity)->get_log_name())
+#else
+#define ANKER_SOLIX_LOG_NAME(entity) (entity)->get_name().c_str()
+#endif
+
 namespace esphome::anker_solix {
 
 using modbus::EntityType;

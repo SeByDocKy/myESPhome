@@ -39,7 +39,7 @@ void AnkerSolixSocNumber::control(float value) {
   const char *reason =
       this->parent_->check_soc_write(this->reg_, reg_value, this->capability_bit_, this->needs_backup_enable_);
   if (reason != nullptr) {
-    ESP_LOGW(TAG, "'%s' = %u refused: %s", this->get_name().c_str(), static_cast<unsigned>(reg_value), reason);
+    ESP_LOGW(TAG, "'%s' = %u refused: %s", ANKER_SOLIX_LOG_NAME(this), static_cast<unsigned>(reg_value), reason);
     if (this->has_state())
       this->publish_state(this->state);  // put the entity back to the value the battery has
     return;

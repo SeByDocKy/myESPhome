@@ -23,7 +23,7 @@ void AnkerSolixSelect::parse_and_publish(std::span<const uint8_t> data) {
     }
   }
   ESP_LOGD(TAG, "Register %u holds %u, which is not one of the options of '%s'", this->reg_, value,
-           this->get_name().c_str());
+           ANKER_SOLIX_LOG_NAME(this));
 }
 
 void AnkerSolixSelect::control(size_t index) {
