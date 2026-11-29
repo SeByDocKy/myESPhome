@@ -1,6 +1,6 @@
 import esphome.codegen as cg
 from esphome.components import sensor
-from esphome.components.modbustcp_controller import SENSOR_VALUE_TYPE
+from esphome.components.modbus.helpers import MODBUS_REGISTER_TYPE, SENSOR_VALUE_TYPE
 import esphome.config_validation as cv
 from esphome.const import CONF_ID
 
@@ -13,7 +13,7 @@ from .. import (
     final_validate_hub_model,
     hub_config,
     marstek_ns,
-    skip_updates,
+    is_slow,
     union_specs,
 )
 from ..registers import MODEL_NAMES, REGISTERS
@@ -245,10 +245,10 @@ async def to_code(config):
                         dep["count"],
                         SENSOR_VALUE_TYPE[dep["vtype"]],
                         dep["scale"],
-                        skip_updates(dep, hub_conf),
+                        MODBUS_REGISTER_TYPE["holding"],
                     )
                 )
-                cg.add(hub.add_sensor_item(var.get_dep(index)))
+                cg.add(hub.add_item(var.get_dep(index), is_slow(dep)))
             continue
 
         cg.add(
@@ -256,10 +256,10 @@ async def to_code(config):
                 spec["register"],
                 spec["count"],
                 SENSOR_VALUE_TYPE[spec["vtype"]],
-                skip_updates(spec, hub_conf),
+                MODBUS_REGISTER_TYPE["holding"],
             )
         )
         cg.add(var.set_scale(spec.get("scale", 1)))
         if spec.get("transform") == "ems_version":
             cg.add(var.set_ems_transform(True))
-        cg.add(hub.add_sensor_item(var))
+        cg.add(hub.add_item(var, is_slow(spec)))

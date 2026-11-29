@@ -13,7 +13,7 @@ class MarstekSensor : public sensor::Sensor, public Component, public MarstekReg
   void set_scale(float scale) { this->scale_ = scale; }
   /// EMS firmware version: a 4 digit value carries a tenth in its last digit (1476 -> 147.6), 3 digits are whole.
   void set_ems_transform(bool enable) { this->ems_transform_ = enable; }
-  void parse_and_publish(const std::vector<uint8_t> &data) override;
+  void parse_and_publish(std::span<const uint8_t> data) override;
 
  protected:
   float scale_{1.0f};
@@ -37,8 +37,7 @@ class MarstekCalcSensor : public sensor::Sensor, public Component {
   void dump_config() override;
   void set_mode(CalcMode mode) { this->mode_ = mode; }
   void set_dep_count(uint8_t count) { this->dep_count_ = count; }
-  void configure_dep(uint8_t index, uint16_t reg, uint8_t count, SensorValueType vtype, float scale,
-                     uint16_t skip_updates);
+  void configure_dep(uint8_t index, uint16_t reg, uint8_t count, SensorValueType vtype, float scale, EntityType rtype);
   SensorItem *get_dep(uint8_t index) { return &this->deps_[index]; }
 
  protected:

@@ -18,7 +18,7 @@ class MarstekSwitch : public switch_::Switch,
     this->on_value_ = on_value;
     this->off_value_ = off_value;
   }
-  void parse_and_publish(const std::vector<uint8_t> &data) override;
+  void parse_and_publish(std::span<const uint8_t> data) override;
 
  protected:
   void write_state(bool state) override;

@@ -1,90 +1,162 @@
 # marstek
 
-Native ESPHome component for **Marstek Venus** home batteries, read and controlled over **Modbus TCP**.
+Native ESPHome component for **Marstek Venus** home batteries, read and controlled over **Modbus**: either
+**Modbus RTU** on the RS485 port of the battery, or **Modbus TCP** over your LAN (WiFi ESP32 to the Ethernet port of
+the battery, or to an RS485 / Modbus TCP gateway).
 
-The battery is polled directly over your LAN by the ESP32 (WiFi): no RS485 wiring, no Home Assistant custom
-integration in between. The register maps are the ones of the Home Assistant integration
+One component for both transports. It sits on top of ESPHome's own `modbus` bus and `modbus_controller`, which poll the
+battery; `marstek` only adds the entities, the per-model register maps and the RS485 control mode. What changes between
+RTU and TCP is the transport declared under the `modbus:` bus, not the `marstek:` block.
+
+The register maps are the ones of the Home Assistant integration
 [ViperRNMC/marstek_venus_modbus](https://github.com/ViperRNMC/marstek_venus_modbus).
 
 The set of available entities depends on the battery **model** chosen in the hub: every platform only accepts the
 keys that model has, and `esphome config` tells you when you ask for one it does not.
 
-Requires **ESPHome 2026.9.0** or later.
+Requires **ESPHome 2026.11.0** or later (`modbus_controller` with `SensorItem` / `WriterEntity`). Modbus TCP also needs
+the serial-over-TCP components of the ESPHome pull requests
+[#20061](https://github.com/esphome/esphome/pull/20061) (`modbus_tcp_uart`) and
+[#20198](https://github.com/esphome/esphome/pull/20198) (`tcp_uart` / `uart`), not merged yet: the syntax below is the
+one announced for them.
 
 ## Supported models
 
-| `model:` | Battery | Modbus TCP connection | Register map status (per the HA integration) |
-|---|---|---|---|
-| `a` | Venus A | Ethernet (RJ45) port of the battery | untested |
-| `d` | Venus D | Ethernet (RJ45) port of the battery | untested |
-| `e_v3` | Venus E v3 | Ethernet (RJ45) port of the battery | partially validated on hardware |
-| `e_v12` | Venus E v1/v2 | no Ethernet port: needs an RS485 to Modbus TCP gateway (Elfin EW11, PUSR DR134, Waveshare...) | no reservation stated upstream |
+| `model:` | Battery | Modbus TCP connection | Modbus RTU | Register map status (per the HA integration) |
+|---|---|---|---|---|
+| `a` | Venus A | Ethernet (RJ45) port of the battery | RS485 port | untested |
+| `d` | Venus D | Ethernet (RJ45) port of the battery | RS485 port | untested |
+| `e_v3` | Venus E v3 | Ethernet (RJ45) port of the battery | RS485 port | partially validated on hardware |
+| `e_v12` | Venus E v1/v2 | no Ethernet port: needs an RS485 to Modbus TCP gateway (Elfin EW11, PUSR DR134, Waveshare...) | RS485 port | no reservation stated upstream |
 
-Entities are **opt-in**: nothing is created unless you list it.
+Entities are **opt-in**: nothing is created unless you list it. The RTU register maps are assumed identical to the TCP
+ones (same registers, same function codes).
 
 ## Installation
 
-The component reuses the `modbustcp` transport and the range/queue engine of `modbustcp_controller` (both in this
-repository), so all three must be listed:
-
 ```yaml
 external_components:
-  - source: github://SeByDocKy/myESPhome@main
-    components: [modbustcp, modbustcp_controller, marstek]
+  - source: github://SeByDocKy/myESPhome
+    components: [marstek]
     refresh: 10s
 ```
 
-`modbustcp_controller:` itself is **not** configured: `marstek` builds on its code, it does not instantiate it.
+`modbus` and `modbus_controller` are ESPHome built-ins; `marstek` auto-loads `modbus_controller`.
 
 ## Configuration
 
+The hub points to a `modbus_controller` (the address of the battery, the poll period, the retries) and, optionally,
+to a second one with a slower `update_interval` that polls the slow-changing entities (energy totals, versions,
+schedules...), the same 10 s / 60 s split as the HA integration.
+
+### Modbus RTU (RS485)
+
+The ESP32 talks to the RS485 port of the battery through an RS485 <-> TTL converter. Baud rate and parity as set on the
+battery (a third-party guide reports 9600 8N1 by default, 8E1 on some firmware: check yours; swap A and B if nothing
+answers).
+
 ```yaml
-modbustcp:
-  id: venus_tcp
-  ip_address: 192.168.1.60  # IP address given to the battery by your router
-  ip_port: 502
-  send_wait_time: 1000ms    # how long to wait for a reply before retrying
+uart:
+  id: uart_0
+  tx_pin: GPIO17
+  rx_pin: GPIO16
+  baud_rate: 9600
+  stop_bits: 1
+  parity: NONE
+
+modbus:
+  - id: modbus_0
+    uart_id: uart_0
+    send_wait_time: 100ms
+    turnaround_time: 100ms
+```
+
+### Modbus TCP
+
+Real Modbus TCP (MBAP header) goes through `tcp_uart` (the socket seen as a UART) and `modbus_tcp_uart` (RTU <-> MBAP
+translation in front of the `modbus` bus). The raw `tcp_uart` alone would tunnel RTU frames, which a Modbus TCP server
+does not understand.
+
+```yaml
+external_components:
+  - source: github://pr#20061
+    components: [modbus_tcp_uart]
+    refresh: 10s
+  - source: github://pr#20198
+    components: [ble_nus, tcp_uart, uart, usb_cdc_acm, usb_uart]
+    refresh: 10s
+
+tcp_uart:
+  - id: modbus_0_link
+    host: 192.168.1.60        # IP address given to the battery by your router
+    port: 502
+
+modbus_tcp_uart:
+  - id: modbus_0_uart
+    tcp_uart_id: modbus_0_link
+
+modbus:
+  - id: modbus_0
+    uart_id: modbus_0_uart
+    send_wait_time: 100ms
+    turnaround_time: 100ms
+```
+
+These blocks are what pvbrain2's [`device_modbus_tcp.yaml`](https://github.com/SeByDocKy/pvbrain2) package declares.
+
+### The battery
+
+```yaml
+modbus_controller:
+  - id: venus_fast_modbus_controller
+    address: 1                # Modbus unit id
+    modbus_id: modbus_0
+    update_interval: 10s
+  - id: venus_slow_modbus_controller   # optional
+    address: 1
+    modbus_id: modbus_0
+    update_interval: 60s
 
 marstek:
-  - id: venus
-    modbustcp_id: venus_tcp
-    model: e_v3             # a | d | e_v12 | e_v3
-    address: 1              # Modbus unit id
-    update_interval: 10s    # fast entities
-    low_priority_interval: 60s
-    auto_rs485_control: false
+  id: venus
+  model: e_v3                 # a | d | e_v12 | e_v3
+  modbus_controller_id: venus_fast_modbus_controller
+  slow_modbus_controller_id: venus_slow_modbus_controller
+  auto_rs485_control: false
 
 sensor:
   - platform: marstek
     marstek_id: venus
     battery:
       soc:
-        name: "Battery SOC"
+        name: ${name}_battery_soc
     battery_power:
-      name: "Battery power"
-    stored_energy:          # calculated: reads its own sources, nothing else to declare
-      name: "Stored energy"
+      name: ${name}_battery_power
+    stored_energy:            # calculated: reads its own sources, nothing else to declare
+      name: ${name}_stored_energy
 
 select:
   - platform: marstek
     marstek_id: venus
     user_work_mode:
-      name: "Work mode"
+      name: ${name}_user_work_mode
 ```
+
+Ready-made packages with **every** entity of a model are in `code/` (`device_marstek_<model>.yaml`, generated by
+`tools/gen_yaml.py`), with a test YAML per model and transport (`test_marstek_<model>_tcp.yaml`,
+`test_marstek_<model>_rtu.yaml`). Keep the entities you need.
 
 ### Hub options
 
 | Option | Default | Description |
 |---|---|---|
 | `model` | required | Register map: `a`, `d`, `e_v12`, `e_v3`. |
-| `modbustcp_id` | required | The `modbustcp` hub (one per battery IP address). |
-| `address` | `1` | Modbus unit id. |
-| `update_interval` | `10s` | Poll period of the fast entities (power, voltage, current, SOC, states...). |
-| `low_priority_interval` | `60s` | Poll period of the slow entities (energy totals, versions, schedules...). Must be at least `update_interval`. Same 10 s / 60 s split as the HA integration. |
-| `command_throttle` | `50ms` | Minimum delay between two requests. |
-| `max_cmd_retries` | `3` | Attempts before the battery is declared offline. |
-| `offline_skip_updates` | `0` | Poll cycles to skip while the battery is offline. |
+| `modbus_controller_id` | required | The `modbus_controller` that polls the battery (address, `update_interval`, retries). |
+| `slow_modbus_controller_id` | none | A second `modbus_controller` of the same battery with a slower `update_interval`: it polls the slow entities. Without it, everything is polled by the main controller. |
 | `auto_rs485_control` | `false` | Enable the RS485 control mode automatically before writing a command register (see below). |
+
+The poll period, the retries and the offline detection are the ones of `modbus_controller`; the bus timing
+(`send_wait_time`, `turnaround_time`) is the one of `modbus`.
 
 ## Entities
 
@@ -374,13 +446,14 @@ verified independently.
 
 ## Reading: polling and ranges
 
-- Entities are grouped into **read ranges**: neighbouring registers are fetched in one request (at most 125
-  registers), never mixing the fast and the slow polling classes. Declare fewer entities and you get fewer requests.
-- Each cycle queues one request per due range. If the queue is not empty when the next cycle starts, the controller logs
-  `Duplicate modbus command found`: the battery cannot be polled that fast for that many ranges. Raise
-  `update_interval`, or declare fewer entities (a Venus A with all its cell voltages needs many requests).
-- A reply is matched to its request by transaction id and the next request goes out as soon as the reply arrives.
-- A Modbus exception reply (for instance a register the model does not implement) is logged and does not stall the queue.
+- Entities are grouped into **read ranges** by the `modbus_controller`: neighbouring registers are fetched in one
+  request. The entities flagged slow in the tables above are polled by the slow controller when there is one.
+  Declare fewer entities and you get fewer requests.
+- The battery answers one request at a time: if the cycles overlap, the controller logs a duplicate / busy warning.
+  Raise `update_interval`, or declare fewer entities (a Venus A with all its cell voltages needs many requests).
+- The hub reads the battery SOC register (32104) by itself when the `modbus_connection` binary sensor is declared, so
+  that the sensor goes ON at the very first reply (the controller only reports offline -> online transitions).
+- A Modbus exception reply (for instance a register the model does not implement) does not stall the queue.
 
 ## Writing and the RS485 control mode
 
@@ -389,85 +462,41 @@ when the battery is in **RS485 control mode**: write `21930` to register 42000 (
 With `auto_rs485_control: true` the component does it for you, once, before the first write to a command register.
 
 Take care: in this mode the battery follows your commands, not its own logic. Writes are queued in order behind the
-polling requests of the current cycle.
+polling requests of the current cycle, as single-register writes (function code 06). A value written is shown right
+away and the values read back are ignored for a few seconds, so that the entity does not jump back while the battery
+applies the command.
 
 ## Multiple batteries
 
-One `modbustcp` hub (one IP address) and one `marstek` hub per battery.
+One `modbus_controller` (and its `modbus` bus) per battery address, and one `marstek` hub per battery.
 
 ## Differences from the HA integration and open points
 
 - `schedule_<n>_days` is a number (bit mask) instead of a single-day select.
-- `factory_reset` is not provided (see above).
+- `factory_reset` is not provided: its YAML sends the same value as `reset_device`, which looks like a copy/paste
+  error. `reset_device` uses the value of the HA integration, not verified independently.
 - `device_ip` / `gateway_ip` (E v3) are shown as `a.b.c.d` from the 4 bytes in register order. The HA integration
   itself has no decoder for that type, so this layout is **not confirmed**.
 - `ac_offgrid_current` on the E v3: the HA notes say register 32301 returns the voltage there; treat it as unreliable.
 - The Venus A and D register maps are marked "untested" upstream, the E v3 "partially validated".
 - Venus A / D with a PV input: the charge / discharge energy totals may include energy that goes to the house loads
   (see the HA integration notes), so do not feed them to the Energy dashboard without checking.
-
-## Changes to `modbustcp` and `modbustcp_controller`
-
-`marstek` needed a sturdier transport, so `modbustcp` was rewritten and `modbustcp_controller` got a few fixes.
-The C++ methods used by the controller are kept (`handle_message()` and `send_message()`, public before, are gone:
-nothing in this repository called them).
-Behaviour and configuration changes to be aware of when reusing these components in an existing configuration:
-
-- **Breaking**: the hub's `host` and `port` keys were renamed to `ip_address` and `ip_port`
-  (`send_wait_time` and every other key/default are unchanged):
-
-  ```yaml
-  modbustcp:
-    id: venus_tcp
-    ip_address: 192.168.1.60   # was: host
-    ip_port: 502                # was: port
-  ```
-
-- `send_wait_time` is now the reply timeout and the next request goes out as soon as the reply arrives (see below).
-- A Modbus exception reply removes the command from the queue instead of being ignored and retried.
-- A reply is accepted only if its transaction id and function code match the request in flight. A non compliant
-  server that does not echo the transaction id would have its replies ignored (not seen on the devices tested here,
-  which were simulated).
-- `custom_command` / `send_raw()`: the payload is `[unit id][function code][data...]` and the MBAP header is added
-  by the component. A payload that already carries its own MBAP header would be wrapped twice.
-
-`modbustcp`:
-
-- Frames are parsed from a receive buffer: partial frames, several frames per packet and stray bytes are handled,
-  and the parsing runs on the main loop instead of the async_tcp task.
-- A reply is matched to its request (transaction id, function code); a late reply to an earlier attempt is ignored.
-- Modbus exception replies are passed to the device (`on_modbus_error`) instead of being dropped.
-- `waiting_for_response` is cleared by the reply, not only by the `send_wait_time` timeout. **`send_wait_time` is now
-  the reply timeout**; previously every request waited the whole delay, so existing setups poll faster (use
-  `command_throttle` to space requests).
-- Write-multiple (FC 0x10): the MBAP length was 3 bytes short.
-- `send_raw()` used `sizeof(vector)` instead of the payload size, and the reply data vector was built 9 bytes too
-  long, reading past the received data.
-
-`modbustcp_controller`:
-
-- No more `front()` on an empty command queue (response with nothing pending).
-- The write acknowledge log no longer reads past the reply.
-- Read ranges are capped at 125 registers.
-- New `set_split_ranges_by_skip()` (used by `marstek`): a range never mixes different `skip_updates`. Off by default.
-- `MULTI_CONF_NO_DEFAULT`: components that auto-load the controller no longer get a default instance (unit 1, 60 s).
+- Modbus RTU is not validated: the RTU register map is assumed identical to the TCP one.
 
 ## Testing status
 
-Done, with ESPHome 2026.9.0:
+Done, with ESPHome 2026.11.1:
 
-- `esphome config` on the four models with **every** entity of each model, and rejection of keys a model does not have.
-- C++ generation, then a native build on the ESPHome `host` platform, run against a simulated battery (Venus E v3
-  registers, then an E v1/v2 scenario): values and scaling, calculated entities, text decoding, FC 0x06 writes,
-  automatic RS485 control, replies split across TCP segments, a request that gets no reply (retry), Modbus exception
-  replies, a 12 s outage (offline, then back online).
-- `modbustcp_controller` used alone (as in the Shelly YAMLs): `U_WORD` / `S_WORD` / `S_DWORD` reads, FC 0x06 and FC 0x10
-  writes.
+- `esphome config` on the four models with **every** entity of each model, over Modbus TCP (the pull requests
+  #20061 / #20198 fetched from GitHub) and over Modbus RTU, and rejection of the keys a model does not have.
+- C++ generation, then a native build on the ESPHome `host` platform of the four models over Modbus RTU, without
+  warning, and a start of the resulting program (configuration dump, no crash).
 
-**Not done:** no ESP32 firmware build (the toolchain download was blocked where this was written, so the first
-`esphome compile` on your machine is the real test) and no test on a real battery.
+**Not done:** no build of the Modbus TCP variant (the code of the pull requests does not compile yet against ESPHome
+2026.11.1: `uart_virtual.h` uses a `StaticRingBuffer::pop()` of the development branch), no ESP32 firmware build, and no
+test on a real battery, over RTU or TCP.
 
-## Regenerating the register tables
+## Regenerating
 
 `registers.py` is generated from the register YAML files of the HA integration:
 
@@ -475,5 +504,26 @@ Done, with ESPHome 2026.9.0:
 python tools/gen_registers.py <path>/custom_components/marstek_modbus/registers <source-commit>
 ```
 
+`tools/gen_yaml.py` regenerates the packages and tests of `code/` from `registers.py`.
+
 The register definitions are Copyright (c) 2025 Viper, MIT License
 ([ViperRNMC/marstek_venus_modbus](https://github.com/ViperRNMC/marstek_venus_modbus)).
+
+## License
+
+MIT License
+
+Copyright (c) 2026 e-2-nomy
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

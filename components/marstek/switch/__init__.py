@@ -1,6 +1,6 @@
 import esphome.codegen as cg
 from esphome.components import switch
-from esphome.components.modbustcp_controller import SENSOR_VALUE_TYPE
+from esphome.components.modbus.helpers import MODBUS_REGISTER_TYPE, SENSOR_VALUE_TYPE
 import esphome.config_validation as cv
 
 from .. import (
@@ -11,7 +11,7 @@ from .. import (
     final_validate_platform,
     hub_config,
     marstek_ns,
-    skip_updates,
+    is_slow,
     union_specs,
 )
 from ..registers import REGISTERS
@@ -52,8 +52,8 @@ async def to_code(config):
                 spec["register"],
                 spec["count"],
                 SENSOR_VALUE_TYPE[spec["vtype"]],
-                skip_updates(spec, hub_conf),
+                MODBUS_REGISTER_TYPE["holding"],
             )
         )
         cg.add(var.set_commands(spec["on"], spec["off"]))
-        cg.add(hub.add_sensor_item(var))
+        cg.add(hub.add_item(var, is_slow(spec)))

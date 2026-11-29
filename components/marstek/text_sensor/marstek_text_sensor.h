@@ -23,11 +23,11 @@ class MarstekTextSensor : public text_sensor::TextSensor, public Component, publ
   void add_state(uint16_t value, const char *label) { this->states_.emplace_back(value, label); }
   /// Bit `bit` of the field: register bit / 16 (lowest register first), bit % 16
   void add_bit(uint8_t bit, const char *name) { this->bits_.emplace_back(bit, name); }
-  void parse_and_publish(const std::vector<uint8_t> &data) override;
+  void parse_and_publish(std::span<const uint8_t> data) override;
 
  protected:
   void publish_if_changed_(const std::string &value);
-  std::string decode_bytes_(const std::vector<uint8_t> &data, bool stop_at_nul) const;
+  std::string decode_bytes_(std::span<const uint8_t> data, bool stop_at_nul) const;
 
   TextKind kind_{TextKind::CHAR};
   std::vector<std::pair<uint16_t, std::string>> states_;
@@ -42,8 +42,7 @@ class MarstekFirmwareTextSensor : public text_sensor::TextSensor, public Compone
   void dump_config() override;
   void set_with_vms(bool with_vms) { this->with_vms_ = with_vms; }
   /// index: 0 = EMS, 1 = BMS, 2 = VMS
-  void configure_dep(uint8_t index, uint16_t reg, uint8_t count, SensorValueType vtype, float scale,
-                     uint16_t skip_updates);
+  void configure_dep(uint8_t index, uint16_t reg, uint8_t count, SensorValueType vtype, float scale, EntityType rtype);
   SensorItem *get_dep(uint8_t index) { return &this->deps_[index]; }
 
  protected:

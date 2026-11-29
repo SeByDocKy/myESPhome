@@ -11,11 +11,10 @@ static float round_to(float value, int decimals) {
 
 void MarstekSensor::dump_config() {
   LOG_SENSOR("", "Marstek Sensor", this);
-  ESP_LOGCONFIG(TAG, "  Register: %u  count: %u  skip_updates: %u", this->reg_, this->register_count,
-                this->skip_updates);
+  ESP_LOGCONFIG(TAG, "  Register: %u  count: %u", this->reg_, this->count_);
 }
 
-void MarstekSensor::parse_and_publish(const std::vector<uint8_t> &data) {
+void MarstekSensor::parse_and_publish(std::span<const uint8_t> data) {
   if (!this->has_data_(data))
     return;
   const int64_t raw = this->raw_(data);
@@ -36,10 +35,10 @@ void MarstekCalcSensor::dump_config() {
 }
 
 void MarstekCalcSensor::configure_dep(uint8_t index, uint16_t reg, uint8_t count, SensorValueType vtype,
-                                      float scale, uint16_t skip_updates) {
+                                      float scale, EntityType rtype) {
   if (index >= MAX_DEPS)
     return;
-  this->deps_[index].configure(reg, count, vtype, skip_updates);
+  this->deps_[index].configure(reg, count, vtype, rtype);
   this->deps_[index].set_scale(scale);
   this->deps_[index].set_callback([this]() { this->recompute_(); });
 }

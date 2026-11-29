@@ -15,7 +15,7 @@ class MarstekNumber : public number::Number,
  public:
   void dump_config() override;
   void set_scale(float scale) { this->scale_ = scale != 0.0f ? scale : 1.0f; }
-  void parse_and_publish(const std::vector<uint8_t> &data) override;
+  void parse_and_publish(std::span<const uint8_t> data) override;
 
  protected:
   void control(float value) override;

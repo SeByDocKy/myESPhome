@@ -7,8 +7,8 @@ The register definitions are Copyright (c) 2025 Viper, MIT License (see that rep
 
 Per model and per ESPHome platform: key -> specification.
   register/count : first holding register and number of 16-bit registers
-  vtype          : SensorValueType name of modbustcp_controller (32-bit values are big-endian)
-  scan           : polling class, 'high' (update_interval) or 'low' (low_priority_interval)
+  vtype          : SensorValueType name of ESPHome's modbus component (32-bit values are big-endian)
+  scan           : polling class, 'high' (update_interval) or 'low' (the slow modbus_controller, when there is one)
 """
 
 MODEL_NAMES = {'a': 'Venus A', 'd': 'Venus D', 'e_v12': 'Venus E v1/v2', 'e_v3': 'Venus E v3'}

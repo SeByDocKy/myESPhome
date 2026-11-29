@@ -6,8 +6,7 @@ static const char *const TAG = "marstek.text_sensor";
 
 void MarstekTextSensor::dump_config() {
   LOG_TEXT_SENSOR("", "Marstek Text Sensor", this);
-  ESP_LOGCONFIG(TAG, "  Register: %u  count: %u  skip_updates: %u", this->reg_, this->register_count,
-                this->skip_updates);
+  ESP_LOGCONFIG(TAG, "  Register: %u  count: %u", this->reg_, this->count_);
 }
 
 void MarstekTextSensor::publish_if_changed_(const std::string &value) {
@@ -19,9 +18,9 @@ void MarstekTextSensor::publish_if_changed_(const std::string &value) {
 }
 
 // Raw bytes of the registers of this item; when `stop_at_nul` the string ends at the first NUL byte
-std::string MarstekTextSensor::decode_bytes_(const std::vector<uint8_t> &data, bool stop_at_nul) const {
+std::string MarstekTextSensor::decode_bytes_(std::span<const uint8_t> data, bool stop_at_nul) const {
   std::string out;
-  const size_t length = static_cast<size_t>(this->register_count) * 2u;
+  const size_t length = static_cast<size_t>(this->count_) * 2u;
   out.reserve(length);
   for (size_t i = 0; i < length; i++) {
     const char c = static_cast<char>(data[this->offset + i]);
@@ -32,7 +31,7 @@ std::string MarstekTextSensor::decode_bytes_(const std::vector<uint8_t> &data, b
   return out;
 }
 
-void MarstekTextSensor::parse_and_publish(const std::vector<uint8_t> &data) {
+void MarstekTextSensor::parse_and_publish(std::span<const uint8_t> data) {
   if (!this->has_data_(data))
     return;
 
@@ -105,7 +104,7 @@ void MarstekTextSensor::parse_and_publish(const std::vector<uint8_t> &data) {
     }
     case TextKind::BITS: {
       std::string active;
-      const size_t bit_count = static_cast<size_t>(this->register_count) * 16u;
+      const size_t bit_count = static_cast<size_t>(this->count_) * 16u;
       for (size_t bit = 0; bit < bit_count; bit++) {
         if (((this->word_(data, bit / 16) >> (bit % 16)) & 1u) == 0)
           continue;
@@ -137,10 +136,10 @@ void MarstekFirmwareTextSensor::dump_config() {
 }
 
 void MarstekFirmwareTextSensor::configure_dep(uint8_t index, uint16_t reg, uint8_t count, SensorValueType vtype,
-                                              float scale, uint16_t skip_updates) {
+                                              float scale, EntityType rtype) {
   if (index >= 3)
     return;
-  this->deps_[index].configure(reg, count, vtype, skip_updates);
+  this->deps_[index].configure(reg, count, vtype, rtype);
   this->deps_[index].set_scale(scale);
   this->deps_[index].set_callback([this]() { this->recompute_(); });
 }
