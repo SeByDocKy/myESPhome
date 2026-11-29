@@ -71,6 +71,153 @@ off-grid port.
   `battery.dc_power` (`bat_v × bat_i`, 5 min) is the power at the cells.
 * PV inputs `pv0`..`pv3` and packs `pack0`..`pack3` are numbered from 0 (from 1 on the wire).
 
+## Entity reference
+
+Every entity is optional. Each platform takes `platform: hibattery` and `hibattery_id`; every key below accepts the
+usual ESPHome options (`name`, `id`, `filters`, ...). "Source" is the battery message that updates the value:
+`quick`, `device` or `system` (`.../state` topics). All sensors become unknown when the battery goes offline.
+
+```yaml
+sensor:
+  - platform: hibattery
+    hibattery_id: hib
+    rssi:
+      name: ${name}_rssi
+    dc_channels:
+      power:
+        name: ${name}_pv_power
+      pv0:
+        power:
+          name: ${name}_pv0_power
+    battery:
+      soc:
+        name: ${name}_battery_soc
+      packs:
+        pack0:
+          soc:
+            name: ${name}_pack0_soc
+    grid:
+      power:
+        name: ${name}_grid_power
+    system:
+      load_power:
+        name: ${name}_system_load_power
+```
+
+### `sensor`
+
+#### Top level
+
+| Key | Unit | Source | Description |
+|---|---|---|---|
+| `rssi` | dBm | device (5 min) | Wi-Fi signal strength of the battery |
+
+#### `dc_channels:` (PV inputs)
+
+| Key | Unit | Source | Description |
+|---|---|---|---|
+| `power` | W | quick (1 s) | Total PV power of this unit |
+| `energy_today` | kWh | system (5 min) | PV energy of the day |
+| `pv0.power` .. `pv3.power` | W | device (5 min) | Power of PV input 1 to 4 |
+
+#### `battery:`
+
+| Key | Unit | Source | Description |
+|---|---|---|---|
+| `soc` | % | quick (1 s) | State of charge of this unit |
+| `power` | W | quick (1 s) | Battery power, + charge / - discharge |
+| `voltage` | V | device (5 min) | Battery voltage |
+| `current` | A | device (5 min) | Battery current, + charge / - discharge |
+| `dc_power` | W | device (5 min) | `voltage` × `current`, computed by the component |
+| `temperature` | °C | device (5 min) | Battery temperature |
+| `pack_count` |  | device (5 min) | Number of battery packs |
+| `packs.pack0.soc` .. `packs.pack3.soc` | % | device (5 min) | State of charge of each pack |
+| `packs.pack0.temperature` .. `packs.pack3.temperature` | °C | device (5 min) | Temperature of each pack |
+
+#### `grid:`, `eps:` and `inverter:` (AC ports)
+
+`grid` is the grid-tied port, `eps` the off-grid (backup) port, `inverter` the internal inverter port. The three
+blocks take the same keys, except that `inverter` has no `frequency`.
+
+| Key | Unit | Source | Description |
+|---|---|---|---|
+| `voltage` | V | device (5 min) | RMS voltage |
+| `current` | A | device (5 min) | RMS current |
+| `frequency` | Hz | device (5 min) | Frequency (`grid` and `eps` only) |
+| `power` | W | `grid`, `eps`: quick (1 s); `inverter`: device (5 min) | Active power |
+| `reactive_power` | var | device (5 min) | Reactive power |
+| `energy_in_today` | kWh | device (5 min) | Energy entering the port today |
+| `energy_out_today` | kWh | device (5 min) | Energy leaving the port today |
+| `energy_in_total` | kWh | device (5 min) | Lifetime energy entering the port |
+| `energy_out_total` | kWh | device (5 min) | Lifetime energy leaving the port |
+
+#### `system:` (all units together, reported by the master or standalone unit)
+
+| Key | Unit | Source | Description |
+|---|---|---|---|
+| `soc` | % | quick (1 s) | State of charge of the system |
+| `pv_power` | W | quick (1 s) | PV power |
+| `pv2_power` | W | quick (1 s) | Second PV power value (`sys_pv2_p`) |
+| `plug_power` | W | quick (1 s) | Plug power (`sys_plug_p`) |
+| `battery_power` | W | quick (1 s) | Battery power, + charge / - discharge |
+| `grid_power` | W | quick (1 s) | Grid power, + import |
+| `load_power` | W | quick (1 s) | Home load power |
+| `smart_plug_power` | W | quick (1 s) | Smart plug power (`sys_sp_p`) |
+| `eps_power` | W | quick (1 s) | Off-grid port power |
+| `pv2_energy_today` | kWh | system (5 min) | Energy matching `pv2_power` |
+| `charge_energy_today` | kWh | system (5 min) | Energy charged today |
+| `discharge_energy_today` | kWh | system (5 min) | Energy discharged today |
+| `plug_output_energy_today` | kWh | system (5 min) | Plug output energy of the day |
+| `plug_input_energy_today` | kWh | system (5 min) | Plug input energy of the day |
+| `eps_input_energy_today` | kWh | system (5 min) | Off-grid port input energy of the day |
+| `eps_output_energy_today` | kWh | system (5 min) | Off-grid port output energy of the day |
+
+### `binary_sensor`
+
+| Key | Description |
+|---|---|
+| `online` | Data received within `offline_timeout` |
+| `client_connected` | At least one MQTT client is connected to the broker (any client, not only this battery) |
+| `heating` | Battery heating of this unit is on |
+| `system_heating` | Heating is on somewhere in the system |
+| `power_control_active` | The component is driving the battery and repeating the setpoint |
+
+### `text_sensor`
+
+| Key | Description |
+|---|---|
+| `battery_status` | Status reported by the battery (`bat_sts`), for instance `discharge` |
+| `ems_mode` | Last EMS mode sent or reported: `general`, `mqtt_ctrl`, `tou_plan` |
+| `tou_result` | Last TOU exchange: `in progress`, `ok`, `error <n>: <message>`, `no answer from the battery`, ... |
+| `tou_plan_readback` | Slots (times and modes) returned by `read_tou_plan`, cut at 255 characters; SOC and power limits are in the log |
+
+### `number`
+
+| Key | Unit | Description |
+|---|---|---|
+| `power_setpoint` | W | Battery setpoint, + charge / - discharge. Empty while the battery is not driven. See [Power control](#power-control) |
+| `max_output_power` | W | Ceiling of the output power. Not reported by the battery: shows the last value sent, empty after boot |
+
+### `select`
+
+| Key | Options |
+|---|---|
+| `ems_mode` | `general`, `mqtt_ctrl`, `tou_plan` |
+| `tou_plan` | Names of `tou_plans:`; selecting one sends it. Requires `tou_plans:` in the hub |
+
+### `button`
+
+| Key | Action |
+|---|---|
+| `reboot` | Restart the battery |
+| `release_control` | Stop the setpoint, return to `general`, lock the outputs |
+| `send_tou_plan` | Send again the plan shown by `select.tou_plan` |
+| `read_tou_plan` | Read back Monday's plan |
+
+### `output`
+
+`discharge_power`, `charge_power`, `max_output_power`: see [Float outputs](#float-outputs).
+
 ## Power control
 
 Writing `number.power_setpoint` switches the battery to `mqtt_ctrl`, sends the value and repeats it every
