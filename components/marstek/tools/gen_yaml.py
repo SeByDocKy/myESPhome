@@ -46,6 +46,50 @@ BATTERY_FIELDS = {
 
 NAME = "${name}_${marstek_name}"
 
+ENERGY_HEAD = """\
+globals:
+  - id: ${marstek_name}_energy_yesterday_global
+    type: float
+    restore_value: yes
+
+time:
+  - platform: sntp
+    id: !extend my_time
+    on_time:
+      - seconds: ${my_second}
+        minutes: ${my_minute}
+        hours: ${my_hours}
+        then:
+          - globals.set:
+              id: ${marstek_name}_energy_yesterday_global
+              value: !lambda return ( id(${marstek_name}_energy_yesterday_global) =  float( id(${marstek_name}_energy_today).state) );
+"""
+
+ENERGY_SENSORS = """\
+
+  - platform: total_daily_energy
+    name: ${name}_${marstek_name}_energy_today
+    id: ${marstek_name}_energy_today
+    power_id: ${marstek_name}_ac_power
+    unit_of_measurement: 'kWh'
+    accuracy_decimals: 1
+    method: right
+    restore: true
+    filters:
+        # Multiplication factor from W to kW is 0.001
+      - multiply: 0.001
+    icon: mdi:counter
+
+  - platform: template
+    name: ${name}_${marstek_name}_energy_yesterday
+    id: ${marstek_name}_energy_yesterday
+    unit_of_measurement: 'kWh'
+    accuracy_decimals: 1
+    icon: mdi:counter
+    lambda: |-
+      return (id(${marstek_name}_energy_yesterday).state = id(${marstek_name}_energy_yesterday_global));
+"""
+
 
 def pv_key(i, field):
     return f"mppt{i + 1}_{field}"
@@ -94,6 +138,8 @@ def sensor_block(specs):
         for field, flat in AC_FIELDS.items():
             if flat in specs:
                 leaf(lines, 6, field, specs[flat], f"ac_{field}")
+                if field == "power":  # integrated by the energy_today sensor below
+                    lines.append("        id: ${marstek_name}_ac_power")
 
     pack_indices = [
         i for i in range(MAX_BATTERY_PACKS) if any(cell_key(i, c) in specs for c in range(MAX_CELLS_PER_PACK))
@@ -169,6 +215,8 @@ def package(model, data):
         ]
         model_line = f"  model: {model}"
     lines = header + [
+        *ENERGY_HEAD.splitlines(),
+        "",
         "external_components:",
         "  - source: github://SeByDocKy/myESPhome",
         "    components: [marstek]",
@@ -195,7 +243,10 @@ def package(model, data):
         "  auto_rs485_control: false",
         "",
     ]
-    lines += sensor_block(data["sensor"]) + [""]
+    sensors = sensor_block(data["sensor"])
+    if "ac_power" in data["sensor"]:
+        sensors += ENERGY_SENSORS.splitlines()
+    lines += sensors + [""]
     for platform in ("text_sensor", "binary_sensor", "switch", "number", "select", "button"):
         if not data[platform]:
             continue

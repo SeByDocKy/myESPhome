@@ -4,6 +4,23 @@
 # Package vars: marstek_name, marstek_id, marstek_modbus_controller (id of the modbus bus), marstek_modbus_address,
 # marstek_fast_update_interval, marstek_slow_update_interval.
 
+globals:
+  - id: ${marstek_name}_energy_yesterday_global
+    type: float
+    restore_value: yes
+
+time:
+  - platform: sntp
+    id: !extend my_time
+    on_time:
+      - seconds: ${my_second}
+        minutes: ${my_minute}
+        hours: ${my_hours}
+        then:
+          - globals.set:
+              id: ${marstek_name}_energy_yesterday_global
+              value: !lambda return ( id(${marstek_name}_energy_yesterday_global) =  float( id(${marstek_name}_energy_today).state) );
+
 external_components:
   - source: github://SeByDocKy/myESPhome
     components: [marstek]
@@ -70,6 +87,7 @@ sensor:
         name: ${name}_${marstek_name}_ac_frequency
       power:           # reg 30006
         name: ${name}_${marstek_name}_ac_power
+        id: ${marstek_name}_ac_power
       offgrid_voltage: # reg 32300
         name: ${name}_${marstek_name}_ac_offgrid_voltage
       offgrid_current: # reg 32301
@@ -220,6 +238,28 @@ sensor:
       name: ${name}_${marstek_name}_vms_version
     wifi_signal_strength: # reg 30303
       name: ${name}_${marstek_name}_wifi_signal_strength
+
+  - platform: total_daily_energy
+    name: ${name}_${marstek_name}_energy_today
+    id: ${marstek_name}_energy_today
+    power_id: ${marstek_name}_ac_power
+    unit_of_measurement: 'kWh'
+    accuracy_decimals: 1
+    method: right
+    restore: true
+    filters:
+        # Multiplication factor from W to kW is 0.001
+      - multiply: 0.001
+    icon: mdi:counter
+
+  - platform: template
+    name: ${name}_${marstek_name}_energy_yesterday
+    id: ${marstek_name}_energy_yesterday
+    unit_of_measurement: 'kWh'
+    accuracy_decimals: 1
+    icon: mdi:counter
+    lambda: |-
+      return (id(${marstek_name}_energy_yesterday).state = id(${marstek_name}_energy_yesterday_global));
 
 text_sensor:
   - platform: marstek
