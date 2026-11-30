@@ -224,7 +224,8 @@ void HiBatteryHub::handle_device_(JsonObject root) {
   this->set_from_(root, "bat_temp", SensorKind::BATTERY_TEMPERATURE);
   this->set_from_(root, "pack_num", SensorKind::BATTERY_PACK_COUNT);
 
-  for (JsonObject port : root["grid"].as<JsonArray>()) {
+  const JsonArray ports = root["grid"];
+  for (JsonObject port : ports) {
     const char *type = port["type"] | "";
     SensorKind first;
     if (strcmp(type, "grid_on") == 0) {
@@ -258,12 +259,14 @@ void HiBatteryHub::handle_device_(JsonObject root) {
   }
 
   // pvs[].id and packs[].id start at 1 on the wire, 0 in the configuration
-  for (JsonObject pv : root["pvs"].as<JsonArray>()) {
+  const JsonArray pvs = root["pvs"];
+  for (JsonObject pv : pvs) {
     const int id = pv["id"] | 0;
     if (id >= 1 && id <= MAX_INDEX)
       this->set_from_(pv, "p", SensorKind::PV_CHANNEL_POWER, id - 1);
   }
-  for (JsonObject pack : root["packs"].as<JsonArray>()) {
+  const JsonArray packs = root["packs"];
+  for (JsonObject pack : packs) {
     const int id = pack["id"] | 0;
     if (id < 1 || id > MAX_INDEX)
       continue;
@@ -599,7 +602,8 @@ void HiBatteryHub::handle_tou_reply_(const std::string &suffix, JsonObject root)
   if (suffix == "tou_plan/status") {
     static const char *const MODES[] = {"?", "forced_charge", "pv_charge", "?", "self_consumption"};
     std::string text;
-    for (JsonObject slot : root["day_plan"].as<JsonArray>()) {
+    const JsonArray slots = root["day_plan"];
+    for (JsonObject slot : slots) {
       const int mode = slot["mode"] | 0;
       const int ts = slot["ts"] | 0;
       const int te = slot["te"] | 0;
