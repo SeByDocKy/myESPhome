@@ -51,12 +51,6 @@ time:
   - platform: sntp
     id: my_time
 
-# Broker the battery connects to: give the IP of the ESP32 and this port to the battery
-mqtt_broker:
-  id: broker
-  port: 1883
-  log_traffic: true               # keep it on for the first connection, to see what the battery sends
-
 packages:
   hibattery_1:
     url: https://github.com/SeByDocKy/myESPhome
@@ -67,7 +61,6 @@ packages:
         vars:
           hibattery_name: 'hib'
           hibattery_id: 'hib'
-          hibattery_broker_id: 'broker'
           hibattery_device_id: 'MSA-280000000000'   # identifier seen in the MQTT topics
           hibattery_setpoint_refresh: '10s'
           hibattery_offline_timeout: '30s'
