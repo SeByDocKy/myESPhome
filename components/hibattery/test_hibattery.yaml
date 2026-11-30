@@ -1,5 +1,9 @@
+# Hoymiles HiBattery 4020 X: test of the package code/device_hibattery.yaml
 substitutions:
-  name: "test_hibattery"
+  name: test_hibattery
+  my_hours: '23'
+  my_minute: '59'
+  my_second: '59'
 
 esphome:
   name: ${name}
@@ -9,6 +13,9 @@ esp32:
   board: esp32dev
   framework:
     type: esp-idf
+
+logger:
+  level: DEBUG
 
 wifi:
   ssid: !secret wifi_ssid
@@ -37,26 +44,37 @@ api:
 ota:
   - platform: esphome
 
-logger:
-  level: DEBUG
+debug:
+  update_interval: 5s
 
-external_components:
-  - source: "github://SeByDocKy/myESPhome@main"
-    components: [hibattery, mqtt_broker]
-    refresh: 1min
+time:
+  - platform: sntp
+    id: my_time
 
+# Broker the battery connects to: give the IP of the ESP32 and this port to the battery
 mqtt_broker:
   id: broker
   port: 1883
   log_traffic: true               # keep it on for the first connection, to see what the battery sends
 
+packages:
+  hibattery_1:
+    url: https://github.com/SeByDocKy/myESPhome
+    ref: main
+    refresh: 0s
+    files:
+      - path: 'code/device_hibattery.yaml'
+        vars:
+          hibattery_name: 'hib'
+          hibattery_id: 'hib'
+          hibattery_broker_id: 'broker'
+          hibattery_device_id: 'MSA-280000000000'   # identifier seen in the MQTT topics
+          hibattery_setpoint_refresh: '10s'
+          hibattery_offline_timeout: '30s'
+          hibattery_max_power: '2500'
+
+# Time-of-use plans, merged with the hub declared by the package
 hibattery:
-  id: hib
-  mqtt_broker_id: broker
-  device_id: "MSA-280000000000"   # identifier seen in the MQTT topics
-  setpoint_refresh: 10s
-  offline_timeout: 30s
-  max_power: 2500
   tou_plans:
     - name: "Self consumption"
       slots:
@@ -66,243 +84,85 @@ hibattery:
         - {start: "00:00", end: "06:00", mode: forced_charge, soc: 90, power: 1000}
         - {start: "06:00", end: "24:00", mode: self_consumption, soc: 10, power: 800}
 
-sensor:
-  - platform: hibattery
-    hibattery_id: hib
-    rssi:
-      name: ${name}_rssi
-    dc_channels:
-      power:
-        name: ${name}_pv_power
-      energy_today:
-        name: ${name}_pv_energy_today
-      pv0:
-        power:
-          name: ${name}_pv0_power
-      pv1:
-        power:
-          name: ${name}_pv1_power
-      pv2:
-        power:
-          name: ${name}_pv2_power
-      pv3:
-        power:
-          name: ${name}_pv3_power
-    battery:
-      soc:
-        name: ${name}_battery_soc
-      power:
-        name: ${name}_battery_power
-      voltage:
-        name: ${name}_battery_voltage
-      current:
-        name: ${name}_battery_current
-      dc_power:
-        name: ${name}_battery_dc_power
-      temperature:
-        name: ${name}_battery_temperature
-      pack_count:
-        name: ${name}_battery_pack_count
-      packs:
-        pack0:
-          soc:
-            name: ${name}_pack0_soc
-          temperature:
-            name: ${name}_pack0_temperature
-        pack1:
-          soc:
-            name: ${name}_pack1_soc
-          temperature:
-            name: ${name}_pack1_temperature
-        pack2:
-          soc:
-            name: ${name}_pack2_soc
-          temperature:
-            name: ${name}_pack2_temperature
-        pack3:
-          soc:
-            name: ${name}_pack3_soc
-          temperature:
-            name: ${name}_pack3_temperature
-    grid:
-      voltage:
-        name: ${name}_grid_voltage
-      current:
-        name: ${name}_grid_current
-      frequency:
-        name: ${name}_grid_frequency
-      power:
-        name: ${name}_grid_power
-      reactive_power:
-        name: ${name}_grid_reactive_power
-      energy_in_today:
-        name: ${name}_grid_energy_in_today
-      energy_out_today:
-        name: ${name}_grid_energy_out_today
-      energy_in_total:
-        name: ${name}_grid_energy_in_total
-      energy_out_total:
-        name: ${name}_grid_energy_out_total
-    eps:
-      voltage:
-        name: ${name}_eps_voltage
-      current:
-        name: ${name}_eps_current
-      frequency:
-        name: ${name}_eps_frequency
-      power:
-        name: ${name}_eps_power
-      reactive_power:
-        name: ${name}_eps_reactive_power
-      energy_in_today:
-        name: ${name}_eps_energy_in_today
-      energy_out_today:
-        name: ${name}_eps_energy_out_today
-      energy_in_total:
-        name: ${name}_eps_energy_in_total
-      energy_out_total:
-        name: ${name}_eps_energy_out_total
-    inverter:
-      voltage:
-        name: ${name}_inverter_voltage
-      current:
-        name: ${name}_inverter_current
-      power:
-        name: ${name}_inverter_power
-      reactive_power:
-        name: ${name}_inverter_reactive_power
-      energy_in_today:
-        name: ${name}_inverter_energy_in_today
-      energy_out_today:
-        name: ${name}_inverter_energy_out_today
-      energy_in_total:
-        name: ${name}_inverter_energy_in_total
-      energy_out_total:
-        name: ${name}_inverter_energy_out_total
-    system:
-      soc:
-        name: ${name}_system_soc
-      pv_power:
-        name: ${name}_system_pv_power
-      pv2_power:
-        name: ${name}_system_pv2_power
-      plug_power:
-        name: ${name}_system_plug_power
-      battery_power:
-        name: ${name}_system_battery_power
-      grid_power:
-        name: ${name}_system_grid_power
-      load_power:
-        name: ${name}_system_load_power
-      smart_plug_power:
-        name: ${name}_system_smart_plug_power
-      eps_power:
-        name: ${name}_system_eps_power
-      pv2_energy_today:
-        name: ${name}_system_pv2_energy_today
-      charge_energy_today:
-        name: ${name}_system_charge_energy_today
-      discharge_energy_today:
-        name: ${name}_system_discharge_energy_today
-      plug_output_energy_today:
-        name: ${name}_system_plug_output_energy_today
-      plug_input_energy_today:
-        name: ${name}_system_plug_input_energy_today
-      eps_input_energy_today:
-        name: ${name}_system_eps_input_energy_today
-      eps_output_energy_today:
-        name: ${name}_system_eps_output_energy_today
-
-binary_sensor:
-  - platform: hibattery
-    hibattery_id: hib
-    online:
-      name: ${name}_online
-    client_connected:
-      name: ${name}_client_connected
-    heating:
-      name: ${name}_heating
-    system_heating:
-      name: ${name}_system_heating
-    power_control_active:
-      name: ${name}_power_control_active
-
-text_sensor:
-  - platform: hibattery
-    hibattery_id: hib
-    battery_status:
-      name: ${name}_battery_status
-    ems_mode:
-      name: ${name}_ems_mode
-    tou_result:
-      name: ${name}_tou_result
-    tou_plan_readback:
-      name: ${name}_tou_plan_readback
-
-number:
-  - platform: template
-    name: ${name}_discharge_level
-    min_value: 0
-    max_value: 100
-    step: 1
-    optimistic: true
-    set_action:
-      - output.set_level:
-          id: ${name}_discharge_power
-          level: !lambda "return x / 100.0f;"
-  - platform: template
-    name: ${name}_charge_level
-    min_value: 0
-    max_value: 100
-    step: 1
-    optimistic: true
-    set_action:
-      - output.set_level:
-          id: ${name}_charge_power
-          level: !lambda "return x / 100.0f;"
-  - platform: template
-    name: ${name}_max_output_level
-    min_value: 0
-    max_value: 100
-    step: 1
-    optimistic: true
-    set_action:
-      - output.set_level:
-          id: ${name}_max_output_level
-          level: !lambda "return x / 100.0f;"
-  - platform: hibattery
-    hibattery_id: hib
-    power_setpoint:
-      name: ${name}_power_setpoint
-    max_output_power:
-      name: ${name}_max_output_power
-
 select:
   - platform: hibattery
     hibattery_id: hib
-    ems_mode:
-      name: ${name}_ems_mode
     tou_plan:
-      name: ${name}_tou_plan
+      name: ${name}_hib_tou_plan
 
 button:
   - platform: hibattery
     hibattery_id: hib
-    reboot:
-      name: ${name}_reboot
-    release_control:
-      name: ${name}_release_control
     send_tou_plan:
-      name: ${name}_send_tou_plan
-    read_tou_plan:
-      name: ${name}_read_tou_plan
+      name: ${name}_hib_send_tou_plan
 
-output:
-  - platform: hibattery
-    hibattery_id: hib
-    discharge_power:
-      id: ${name}_discharge_power
-    charge_power:
-      id: ${name}_charge_power
-    max_output_power:
-      id: ${name}_max_output_level
+# Sliders to try the float outputs of the package by hand
+number:
+  - platform: template
+    name: ${name}_hib_discharge_level
+    min_value: 0
+    max_value: 100
+    step: 1
+    optimistic: true
+    set_action:
+      - output.set_level:
+          id: hib_discharge_power
+          level: !lambda "return x / 100.0f;"
+  - platform: template
+    name: ${name}_hib_charge_level
+    min_value: 0
+    max_value: 100
+    step: 1
+    optimistic: true
+    set_action:
+      - output.set_level:
+          id: hib_charge_power
+          level: !lambda "return x / 100.0f;"
+  - platform: template
+    name: ${name}_hib_max_output_level
+    min_value: 0
+    max_value: 100
+    step: 1
+    optimistic: true
+    set_action:
+      - output.set_level:
+          id: hib_max_output_power
+          level: !lambda "return x / 100.0f;"
+
+sensor:
+  - platform: wifi_signal
+    name: ${name}_wifi_power
+    id: wifi_power
+    update_interval: 5s
+
+  - platform: uptime
+    id: uptime_sec
+
+  - platform: debug
+    free:
+      name: ${name}_heap_free
+    loop_time:
+      name: ${name}_loop_time
+
+text_sensor:
+  - platform: template
+    name: ${name}_uptime
+    lambda: |-
+      int seconds = (id(uptime_sec).state);
+      int days = seconds / (24 * 3600);
+      seconds = seconds % (24 * 3600);
+      int hours = seconds / 3600;
+      seconds = seconds % 3600;
+      int minutes = seconds /  60;
+      seconds = seconds % 60;
+      if ( days ) {
+        return { (std::to_string(days) +"d " + std::to_string(hours) +"h " + std::to_string(minutes) +"m "+ std::to_string(seconds) +"s ").c_str() };
+      } else if ( hours ) {
+        return { (std::to_string(hours) +"h " + std::to_string(minutes) +"m "+ std::to_string(seconds) +"s ").c_str() };
+      } else if ( minutes ) {
+        return { (std::to_string(minutes) +"m "+ std::to_string(seconds) +"s ").c_str() };
+      } else {
+        return { (std::to_string(seconds) +"s ").c_str() };
+      }
+    icon: mdi:clock-start
+    update_interval: 113s
