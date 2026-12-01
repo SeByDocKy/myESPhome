@@ -39,7 +39,14 @@ ohmpilot:
   max_power: 3000
 ```
 
-Full examples: `test_ohmpilot_rtu.yaml`, `test_ohmpilot_tcp.yaml`.
+Ready to use examples, at the root of the component:
+
+| File | Transport | Content |
+|---|---|---|
+| `example_ohmpilot_rtu.yaml` | Modbus RTU | Minimal set of entities for a first try |
+| `example_ohmpilot_tcp.yaml` | Modbus TCP | Same, through `device_modbus_tcp.yaml` of pvbrain2 |
+| `test_ohmpilot_rtu.yaml` | Modbus RTU | Every entity |
+| `test_ohmpilot_tcp.yaml` | Modbus TCP | Every entity |
 
 | Option | Default | Description |
 |---|---|---|
@@ -124,6 +131,14 @@ Float output: 0..1 maps to 0..`max_power`, for a regulator such as a PID. Use ei
 | 40451 | 16 | Paired inverter |
 | 40599 | 2 | Power set point, int32, W |
 | 40799 | 10 | status, power (u32, W), current (u32, mA), energy (u64, Wh), temperature (0.1 °C) |
+
+## Heartbeat
+
+No dedicated heartbeat register is known: the GEN24 captures only show writes to the set point (40599, about every
+2 s) and to the time (40399, hourly), and the community register map lists none (many of its registers are still
+unknown). The periodic write of the set point, even 0 W, is what keeps the link alive. The component rewrites it
+every `setpoint_interval` (2 s by default), so no automation is needed. With `control` OFF, or if the ESP32 stops,
+the writes stop; a forum user reports that the heater is then switched off after 50 s (error 926).
 
 ## Safety
 
