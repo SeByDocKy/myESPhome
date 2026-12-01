@@ -24,6 +24,13 @@ BINARY_SENSORS = {
     "overload": binary_sensor.binary_sensor_schema(device_class=DEVICE_CLASS_PROBLEM),
     "low_battery": binary_sensor.binary_sensor_schema(device_class=DEVICE_CLASS_PROBLEM),
     "over_temperature": binary_sensor.binary_sensor_schema(device_class=DEVICE_CLASS_PROBLEM),
+    # The entries below need listen_only: false
+    "virtual_switch": binary_sensor.binary_sensor_schema(icon="mdi:toggle-switch"),
+    "ignore_ac_input": binary_sensor.binary_sensor_schema(icon="mdi:transmission-tower-off"),
+    "relay": binary_sensor.binary_sensor_schema(icon="mdi:electric-switch"),
+    "ess_assistant": binary_sensor.binary_sensor_schema(
+        entity_category=ENTITY_CATEGORY_DIAGNOSTIC, icon="mdi:puzzle-check"
+    ),
 }
 
 CONFIG_SCHEMA = cv.Schema(

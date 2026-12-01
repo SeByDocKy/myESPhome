@@ -3,8 +3,8 @@
 VE.Bus is RS485, 256000 baud 8N1. It is a proprietary, undocumented bus: Victron
 only supports access through an MK3 interface or a GX device.
 
-Phase 1 is strictly listen-only: it decodes the frames the inverter broadcasts and
-never transmits.
+By default (listen_only: true) it only decodes the frames the inverter broadcasts.
+With listen_only: false it also reads values and sends commands.
 
 Protocol references (no code copied):
   https://github.com/pv-baxi/esp32ess
@@ -32,13 +32,9 @@ CONF_POWER_PIN = "power_pin"
 CONF_LISTEN_ONLY = "listen_only"
 CONF_LOG_RAW_FRAMES = "log_raw_frames"
 CONF_INVERT_DC_CURRENT = "invert_dc_current"
-
-
-def _listen_only(value):
-    value = cv.boolean(value)
-    if not value:
-        raise cv.Invalid("Transmission is not implemented yet: listen_only must be true")
-    return value
+CONF_TX_DELAY = "tx_delay"
+CONF_ESS_SETPOINT_TIMEOUT = "ess_setpoint_timeout"
+CONF_INVERT_ESS_SETPOINT = "invert_ess_setpoint"
 
 
 CONFIG_SCHEMA = cv.All(
@@ -50,7 +46,15 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_FLOW_CONTROL_PIN): pins.internal_gpio_output_pin_number,
             cv.Optional(CONF_SHUTDOWN_PIN): pins.internal_gpio_output_pin_number,
             cv.Optional(CONF_POWER_PIN): pins.internal_gpio_output_pin_number,
-            cv.Optional(CONF_LISTEN_ONLY, default=True): _listen_only,
+            cv.Optional(CONF_LISTEN_ONLY, default=True): cv.boolean,
+            cv.Optional(CONF_TX_DELAY, default="8ms"): cv.All(
+                cv.positive_time_period_microseconds,
+                cv.Range(max=cv.TimePeriod(microseconds=15000)),
+            ),
+            cv.Optional(
+                CONF_ESS_SETPOINT_TIMEOUT, default="60s"
+            ): cv.positive_time_period_milliseconds,
+            cv.Optional(CONF_INVERT_ESS_SETPOINT, default=False): cv.boolean,
             cv.Optional(CONF_LOG_RAW_FRAMES, default=False): cv.boolean,
             cv.Optional(CONF_INVERT_DC_CURRENT, default=False): cv.boolean,
         }
@@ -62,6 +66,7 @@ CONFIG_SCHEMA = cv.All(
 async def to_code(config):
     include_builtin_idf_component("esp_driver_uart")
     include_builtin_idf_component("esp_driver_gpio")
+    include_builtin_idf_component("esp_timer")
 
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
@@ -77,3 +82,7 @@ async def to_code(config):
             cg.add(setter(config[key]))
     cg.add(var.set_log_raw_frames(config[CONF_LOG_RAW_FRAMES]))
     cg.add(var.set_invert_dc_current(config[CONF_INVERT_DC_CURRENT]))
+    cg.add(var.set_listen_only(config[CONF_LISTEN_ONLY]))
+    cg.add(var.set_tx_delay_us(config[CONF_TX_DELAY].total_microseconds))
+    cg.add(var.set_ess_timeout_ms(config[CONF_ESS_SETPOINT_TIMEOUT].total_milliseconds))
+    cg.add(var.set_invert_ess_setpoint(config[CONF_INVERT_ESS_SETPOINT]))

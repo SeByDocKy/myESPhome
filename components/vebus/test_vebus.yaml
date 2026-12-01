@@ -34,10 +34,14 @@ vebus:
   id: vebus_hub
   tx_pin: GPIO22             # DI
   rx_pin: GPIO21             # RO
-  flow_control_pin: GPIO17   # DE + /RE (omit if both are tied to GND)
-  listen_only: true          # only value supported for now
-  log_raw_frames: false      # hex dump of received frames (sync frames excluded)
+  flow_control_pin: GPIO17   # DE + /RE
+  # true: strictly listen-only. Validate reception first, then set to false.
+  listen_only: true
+  log_raw_frames: false      # hex dump of frames (sync frames excluded)
   invert_dc_current: false   # expected sign: negative = discharge, positive = charge
+  invert_ess_setpoint: false
+  tx_delay: 8ms              # delay of our frame after the sync frame
+  ess_setpoint_timeout: 60s  # 0 W if the setpoint is not set again (0s: no timeout)
   update_interval: 2s
 
 binary_sensor:
@@ -61,6 +65,14 @@ binary_sensor:
       name: ${name}_low_battery
     over_temperature:
       name: ${name}_over_temperature
+    virtual_switch:
+      name: ${name}_virtual_switch
+    ignore_ac_input:
+      name: ${name}_ignore_ac_input
+    relay:
+      name: ${name}_relay
+    ess_assistant:
+      name: ${name}_ess_assistant
 
 sensor:
   - platform: vebus
@@ -79,3 +91,77 @@ sensor:
       name: ${name}_frames_received
     checksum_errors:
       name: ${name}_checksum_errors
+    response_timeouts:
+      name: ${name}_response_timeouts
+    ac_input_voltage:
+      name: ${name}_ac_input_voltage
+    ac_input_current:
+      name: ${name}_ac_input_current
+    ac_input_frequency:
+      name: ${name}_ac_input_frequency
+    ac_input_power:
+      name: ${name}_ac_input_power
+    ac_output_voltage:
+      name: ${name}_ac_output_voltage
+    ac_output_current:
+      name: ${name}_ac_output_current
+    ac_output_frequency:
+      name: ${name}_ac_output_frequency
+    ac_output_power:
+      name: ${name}_ac_output_power
+    battery_voltage:
+      name: ${name}_battery_voltage
+    battery_current:
+      name: ${name}_battery_current
+    battery_power:
+      name: ${name}_battery_power
+    battery_ripple_voltage:
+      name: ${name}_battery_ripple_voltage
+    state_of_charge:
+      name: ${name}_state_of_charge
+    inverter_power:
+      name: ${name}_inverter_power
+
+text_sensor:
+  - platform: vebus
+    vebus_id: vebus_hub
+    device_state:
+      name: ${name}_device_state
+    firmware_version:
+      name: ${name}_firmware_version
+
+switch:
+  - platform: vebus
+    vebus_id: vebus_hub
+    tx_enable:
+      name: ${name}_tx_enable
+    ess_disable_charge:
+      name: ${name}_ess_disable_charge
+    ess_disable_feed_in:
+      name: ${name}_ess_disable_feed_in
+
+number:
+  - platform: vebus
+    vebus_id: vebus_hub
+    ess_setpoint:
+      name: ${name}_ess_setpoint
+      min_value: -1000
+      max_value: 1000
+      step: 10
+    ac_input_current_limit:
+      name: ${name}_ac_input_current_limit
+      max_value: 50
+
+select:
+  - platform: vebus
+    vebus_id: vebus_hub
+    mode:
+      name: ${name}_mode
+
+button:
+  - platform: vebus
+    vebus_id: vebus_hub
+    force_absorption:
+      name: ${name}_force_absorption
+    force_float:
+      name: ${name}_force_float

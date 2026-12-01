@@ -3,18 +3,25 @@
 Native ESPHome component (ESP32, ESP-IDF) for the Victron **VE.Bus** (MultiPlus / MultiPlus-II).
 
 > **Warning.** VE.Bus is proprietary. Victron only supports access through an MK3 interface or a
-> GX device. A badly adapted transceiver may switch the inverter off. Do first tests on a unit
-> that powers nothing important. Use at your own risk.
+> GX device. This component can change the behaviour of a mains inverter/charger: a wrong frame, a
+> badly adapted transceiver or a wrong sign may switch it off, charge or discharge the battery, or
+> feed the grid. Do first tests on a unit that powers nothing important. Use at your own risk.
 
-> **Status: phase 1, listen-only, not yet tested on real hardware.**
+> **Status: written from public protocol descriptions, tested on a PC against a simulated unit,
+> not yet tested on real hardware.**
 
 ## What it does
 
 - Receives VE.Bus frames (RS485, 256000 baud, 8N1) and checks their checksum
-- Decodes the broadcast frames `0x41` (LEDs, AC input current limits) and `0x80` (DC current, temperature)
-- Never transmits: TX is not connected to the UART and is held high, `flow_control_pin` (DE) is held low
+- Decodes the broadcast frames `0x41` (LEDs, AC input current limits, switch register) and `0x80`
+  (DC current, temperature)
+- With `listen_only: true` (default) it never transmits: TX is not connected to the UART and is held
+  high, `flow_control_pin` (DE) is held low
+- With `listen_only: false` it reads AC/DC values, device state and firmware version, and can change
+  the mode, the AC input current limit, the charge state and the ESS setpoint
 
-VE.Bus is **not** CAN: an MCP2515 / MCP2518FD cannot be used here.
+VE.Bus is **not** CAN: an MCP2515 / MCP2518FD cannot be used here. Only a single unit is handled
+(no parallel or three phase system).
 
 ## Hardware: isolated RS485 transceiver
 
@@ -46,13 +53,12 @@ A, B and the isolated ground go to VE.Bus. Do not connect the logic ground to th
 
 ### Is `flow_control_pin` mandatory?
 
-No. DE must never float or be high while listening, so either:
+- `listen_only: true`: no. DE must never float or be high, so either wire DE and /RE to the GPIO set
+  in `flow_control_pin`, or tie both to GND.
+- `listen_only: false`: yes, unless the transceiver switches direction by itself. The UART raises it
+  only while a frame is sent.
 
-- wire DE and /RE to a GPIO and set `flow_control_pin` (driven low in listen-only mode), and add a
-  10 kohm pull-down on this line because the GPIO floats during boot; or
-- tie DE and /RE to GND and omit `flow_control_pin`. The transceiver then cannot transmit at all.
-
-Transmission, in a later phase, will need the GPIO.
+When it is wired to the GPIO, add a 10 kohm pull-down on this line: the GPIO floats during boot.
 
 ### Example module (not tested)
 
@@ -62,7 +68,7 @@ isolated signal and power):
 - **remove the TERM jumper** (120 ohm, fitted by default)
 - set VCC SEL to 3V3 (default)
 - the receiver (A/B) and the driver (Y/Z) have separate terminals. For listen-only, connect VE.Bus
-  to A/B only and leave Y/Z open. Half duplex needs A linked to Y and B linked to Z
+  to A/B only and leave Y/Z open. To transmit (half duplex), link A to Y and B to Z
 - on the mikroBUS connector, /RE is the RST pin and DE is the CS pin
 - check the schematic and measure the resistance between A and B (unpowered): it must not be low
 
@@ -84,35 +90,99 @@ See [test_vebus.yaml](test_vebus.yaml).
 | Option | Default | Description |
 |--------|---------|-------------|
 | `tx_pin`, `rx_pin` | required | RS485 data pins |
-| `flow_control_pin` | none | DE and /RE, driven low |
+| `flow_control_pin` | none | DE and /RE, high only while sending |
 | `shutdown_pin` | none | transceiver /SHDN if any, driven high once the UART is ready |
 | `power_pin` | none | transceiver supply enable, driven high |
-| `listen_only` | `true` | only `true` is accepted for now |
-| `log_raw_frames` | `false` | log received frames in hex (sync frames excluded) |
-| `invert_dc_current` | `false` | flip the DC current sign |
+| `listen_only` | `true` | `true`: never transmit |
+| `tx_delay` | `8ms` | delay between a sync frame and our frame (max 15 ms) |
+| `ess_setpoint_timeout` | `60s` | 0 W is applied if the setpoint is not set again in time; `0s` disables |
+| `invert_ess_setpoint` | `false` | flip the ESS setpoint sign |
+| `invert_dc_current` | `false` | flip the sign of DC current, battery current and battery power |
+| `log_raw_frames` | `false` | log frames in hex (sync frames excluded) |
 | `update_interval` | `2s` | publication interval |
 
-Sensors: `dc_current`, `temperature`, `ac_input_limit_min`, `ac_input_limit_max`,
-`ac_input_limit_actual`, `frames_received`, `checksum_errors`.
+## Entities
 
-Binary sensors: `sync`, `mains_on`, `inverter_on`, `bulk`, `absorption`, `float`, `overload`,
-`low_battery`, `over_temperature`. A blinking LED is reported as on.
+Available in listen-only mode:
 
-## To validate on real hardware
+| Platform | Keys |
+|----------|------|
+| `sensor` | `dc_current`, `temperature`, `ac_input_limit_min`, `ac_input_limit_max`, `ac_input_limit_actual`, `frames_received`, `checksum_errors` |
+| `binary_sensor` | `sync`, `mains_on`, `inverter_on`, `bulk`, `absorption`, `float`, `overload`, `low_battery`, `over_temperature` (a blinking LED is reported as on) |
+| `select` | `mode` (state only) |
 
-1. `sync` turns on and `frames_received` increases; `checksum_errors` stays near 0.
-2. LEDs match the front panel.
-3. DC current sign: it must be negative while discharging, otherwise set `invert_dc_current: true`.
-4. Temperature: the decoding taken from other projects is a single byte times 0.1, so it cannot
-   exceed 25.5 °C. Treat this sensor as unverified.
-5. Please send a log captured with `log_raw_frames: true`, with the front panel state at that time.
-   Not every frame may be printed: the log is rate limited.
+Need `listen_only: false`:
+
+| Platform | Keys |
+|----------|------|
+| `sensor` | `ac_input_voltage`, `ac_input_current`, `ac_input_frequency`, `ac_input_power`, `ac_output_voltage`, `ac_output_current`, `ac_output_frequency`, `ac_output_power`, `battery_voltage`, `battery_current`, `battery_power`, `battery_ripple_voltage`, `state_of_charge`, `inverter_power`, `response_timeouts` |
+| `binary_sensor` | `virtual_switch`, `ignore_ac_input`, `relay`, `ess_assistant` |
+| `text_sensor` | `device_state`, `firmware_version` |
+| `number` | `ess_setpoint` (W), `ac_input_current_limit` (A) |
+| `select` | `mode`: `on`, `charger_only`, `inverter_only`, `off` |
+| `switch` | `tx_enable`, `ess_disable_charge`, `ess_disable_feed_in` |
+| `button` | `force_absorption`, `force_float` |
+
+Only the values of the configured entities are requested. Equalise is deliberately not exposed.
+
+### Signs
+
+- `ess_setpoint`: **positive = charge** (power taken from the AC input), **negative = feed back**.
+  It is a setpoint of the AC input side, not the battery power.
+- battery current and power: expected negative while discharging, positive while charging.
+- `inverter_power`: positive from AC to DC, according to the Victron documentation.
+
+### Safety behaviour
+
+- With a `tx_enable` switch, nothing is sent until it is on. It is off at first boot, then restored.
+  Without this switch, `listen_only: false` transmits from boot.
+- The ESS setpoint is never restored. It is dropped when the bus goes silent or when `tx_enable` is
+  turned off.
+- The setpoint is written again every 5 s. If it is not set again within `ess_setpoint_timeout`, 0 W
+  is applied. A Home Assistant automation must therefore set it regularly, even unchanged.
+- Nothing is sent when the ESPHome main loop is stuck for 2 s (OTA update for example).
+- Settings are written to RAM only, never to EEPROM.
+- A frame which cannot be sent in time after a sync frame is not sent.
+
+`number` limits are `min_value`, `max_value`, `step` (ESS default: -1000 to 1000 W).
+
+### ESS
+
+The ESS assistant must be installed in the unit (VEConfigure, with an MK3). Its RAM address is found
+at start up; `ess_assistant` shows the result and setpoints are refused until it is found.
+
+## First tests on real hardware
+
+Do them in this order.
+
+1. `listen_only: true`: `sync` turns on, `frames_received` increases, `checksum_errors` stays near 0,
+   LEDs match the front panel. DC current must be negative while discharging.
+2. `listen_only: false`, `tx_enable` on, without using any control: values appear,
+   `response_timeouts` stays near 0. Compare them with VictronConnect, including every sign.
+   If nothing answers, try another `tx_delay`, and look for "Missed transmit slots" in the log.
+3. Controls, one at a time. After a `mode` change, check `ac_input_limit_actual`: the meaning of the
+   extra bytes of this command is not documented (they are sent as zero, as pv-baxi does).
+   Be careful with `off`: it is not verified that the unit can be woken up again from the bus.
+4. ESS with a small setpoint (+/-100 W), and check the direction of the power flow.
+
+Please send logs captured with `log_raw_frames: true`.
+
+### Known uncertainties
+
+- ESS setpoint sign and the time after which the unit drops a setpoint
+- Sign of `battery_current` and `ac_input_power`
+- Whether `ac_input_current_limit` (setting 6) has an effect when a remote panel overrules it
+- `temperature`: the decoding taken from other projects is a single byte times 0.1, so it cannot
+  exceed 25.5 °C
+- `tx_delay`: published projects do not agree on the transmit timing
 
 ## Credits
 
 Protocol knowledge from [pv-baxi/esp32ess](https://github.com/pv-baxi/esp32ess),
 [mkrasselt1/ve.bus-library](https://github.com/mkrasselt1/ve.bus-library) and
-[GitNik1/VEBus](https://github.com/GitNik1/VEBus).
+[GitNik1/VEBus](https://github.com/GitNik1/VEBus), and Victron's
+[MK2 protocol](https://www.victronenergy.com/upload/documents/Technical-Information-Interfacing-with-VE-Bus-products-MK2-Protocol-3-14.pdf)
+and [ESS mode 2 and 3](https://www.victronenergy.com/live/ess:ess_mode_2_and_3) documents.
 
 ## License
 

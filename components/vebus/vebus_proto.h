@@ -1,6 +1,6 @@
 #pragma once
 
-// VE.Bus framing and broadcast decoding. Plain C++ (no ESPHome / ESP-IDF
+// VE.Bus framing, broadcast and response decoding, frame building. Plain C++ (no ESPHome / ESP-IDF
 // dependency) so that it can be tested on a PC.
 
 #include <cstddef>
@@ -33,6 +33,7 @@ enum class FrameType : uint8_t {
   SYNC,
   LEDS,     // 0x41
   CHARGER,  // 0x80
+  RESPONSE,  // 0x00, answer to one of our requests
   OTHER,    // valid frame, not decoded
 };
 
@@ -44,12 +45,51 @@ struct BusData {
   float ac_limit_min{0};
   float ac_limit_max{0};
   float ac_limit_actual{0};
+  uint8_t switch_register{0};  // bit0 charger on, bit1 inverter on
   // 0x80 frame
   bool has_charger{false};
   float dc_current{0};
   bool has_temperature{false};
   float temperature{0};
 };
+
+// Answer to a request: 83 83 FE nr 00 <id> <code> <data...> checksum FF
+struct Response {
+  uint8_t id{0};    // echo of the request id
+  uint8_t code{0};  // response code
+  uint8_t len{0};
+  uint8_t data[32]{};
+  uint16_t u16(size_t offset) const { return this->data[offset] | (this->data[offset + 1] << 8); }
+};
+
+// Build a complete frame for the wire from the bytes that follow the header "98 F7 FE nr".
+// "out" must hold at least 2 * len + 8 bytes. Returns the frame length.
+inline size_t build_frame(uint8_t *out, uint8_t frame_nr, const uint8_t *payload, size_t len) {
+  size_t n = 0;
+  out[n++] = 0x98;
+  out[n++] = 0xF7;
+  out[n++] = DATA_TYPE;
+  out[n++] = frame_nr;
+  for (size_t i = 0; i < len; i++) {
+    if (payload[i] >= ESCAPE) {
+      out[n++] = ESCAPE;
+      out[n++] = 0x70 | (payload[i] & 0x0F);
+    } else {
+      out[n++] = payload[i];
+    }
+  }
+  uint8_t checksum = 1;
+  for (size_t i = 2; i < n; i++)
+    checksum -= out[i];
+  if (checksum >= 0xFB) {
+    out[n++] = ESCAPE;
+    out[n++] = checksum - ESCAPE;
+  } else {
+    out[n++] = checksum;
+  }
+  out[n++] = END_OF_FRAME;
+  return n;
+}
 
 class FrameParser {
  public:
@@ -70,6 +110,9 @@ class FrameParser {
     this->complete_ = true;
     return this->decode_(data);
   }
+
+  // Valid after feed() returned RESPONSE
+  const Response &response() const { return this->response_; }
 
   // Last complete frame, as received on the wire. Valid until the next feed().
   const uint8_t *raw() const { return this->raw_; }
@@ -108,6 +151,7 @@ class FrameParser {
       data.ac_limit_min = u16_(f + 10) * 0.1f;
       data.ac_limit_max = u16_(f + 12) * 0.1f;
       data.ac_limit_actual = u16_(f + 14) * 0.1f;
+      data.switch_register = f[16];
       return FrameType::LEDS;
     }
     if (f[4] == 0x80 && len >= 15 && f[5] == 0x80 && (f[6] & 0xFE) == 0x12 && f[8] == 0x80 &&
@@ -120,6 +164,15 @@ class FrameParser {
         data.temperature = f[15] * 0.1f;
       }
       return FrameType::CHARGER;
+    }
+    // len = 4 header + 00 + id + code + data + checksum + FF
+    if (f[4] == 0x00 && len >= 9 && len - 9 <= sizeof(this->response_.data)) {
+      this->response_.id = f[5];
+      this->response_.code = f[6];
+      this->response_.len = len - 9;
+      for (size_t i = 0; i < len - 9; i++)
+        this->response_.data[i] = f[7 + i];
+      return FrameType::RESPONSE;
     }
     return FrameType::OTHER;
   }
@@ -138,6 +191,7 @@ class FrameParser {
 
   static uint16_t u16_(const uint8_t *p) { return p[0] | (p[1] << 8); }
 
+  Response response_;
   uint8_t raw_[MAX_FRAME]{};
   size_t len_{0};
   bool complete_{false};
