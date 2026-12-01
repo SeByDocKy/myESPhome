@@ -28,6 +28,7 @@ multirs:
 |---|---|
 | `sensor` | `battery_voltage`, `battery_current`, `battery_power`, `battery_temperature` (PGN 127508); `ac_in_voltage`, `ac_in_current`, `ac_in_power`, `ac_in_apparent_power`, `ac_in_frequency`; `ac_out_voltage`, `ac_out_current`, `ac_out_power`, `ac_out_apparent_power`, `ac_out_frequency`; `pv_voltage`, `pv_power`; `energy_today`, `energy_yesterday`, `energy_total`; `internal_temperature` |
 | `text_sensor` | `state`, `error`, `firmware_version`, `model`, `serial_number` |
+| `binary_sensor` | `charging`, `inverting`, `fault`, `ac_in_connected`, `remote_control` |
 | `number` | `ac_in_current_limit` (registers 0x0214 / 0x0210, A) |
 | `switch` | `ups_function`, `generator_load_moderation`, `weak_ac_input` (register 0xD067) |
 | `select` | `mode` (register 0x0200: Charger only, Inverter only, On, Off, Eco) |
@@ -38,6 +39,11 @@ Victron's *VE.Direct HEX protocol, Phoenix Inverter* document; a Multi RS very p
 is not confirmed. `0x2204`, `0x2208` and the AC input registers `0x2230`-`0x2238` come from community discovery: their
 presence and scale are pure assumptions. Venus OS's VE.Can driver (`dbus-vecan`) is not open source, so there is no
 reference implementation to check against.
+
+Binary sensors (all from registers defined in the v23 document): `charging` (state `0x0201` = bulk, absorption, float,
+storage, equalize, repeated absorption or automatic equalize), `inverting` (state = inverting), `fault` (state = fault),
+`ac_in_connected` (`0x0204` active input: AC-IN1 / AC-IN2 = on, 0xF0 "not connected" = off) and `remote_control`
+(`0x0202` bit 0: the AC input limit is under remote control).
 
 Registers used (scale assumed in brackets): AC in 0x2230 V (0.01), 0x2231 A (0.1), 0x2234 W, 0x2235 VA, 0x2238 Hz (0.01);
 AC out 0x2200, 0x2201, 0x2204, 0x2205, 0x2208 with the same scales; PV 0xEDBB (0.01 V), 0xEDBC (0.01 W); yield 0xEDD3,
@@ -97,4 +103,4 @@ With `write_enabled: true`:
 - The ESS power limits `0xD09F` (feed-in) and `0xD0A0` (consume), sn32 in 1 W, `0x7FFFFFFF` = no limit, with a 60 s
   timeout (reported in Victron's `venus` issue tracker, #1651): they must be refreshed periodically, which does not fit
   the "occasional write" model of this component.
-- AC input 2 (`0x0220`-`0x0224`) and binary sensors (the switches already show the state).
+- AC input 2 (`0x0220`-`0x0224`).

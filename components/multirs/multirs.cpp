@@ -8,6 +8,9 @@
 #ifdef USE_TEXT_SENSOR
 #include "text_sensor/multirs_text_sensor.h"
 #endif
+#ifdef USE_BINARY_SENSOR
+#include "binary_sensor/multirs_binary_sensor.h"
+#endif
 #ifdef USE_NUMBER
 #include "number/multirs_number.h"
 #endif
@@ -34,6 +37,7 @@ static const uint16_t REG_DEVICE_MODE = 0x0200;
 static const uint16_t REG_DEVICE_STATE = 0x0201;
 static const uint16_t REG_ERROR = 0xEDDA;
 // AC input 1 current limit and the "remote control used" handshake ("VE.Can registers" v23, Dynamic Charger Control)
+static const uint16_t REG_ACTIVE_INPUT = 0x0204;     // un8: 0 = AC-IN1, 1 = AC-IN2, 0xF0 = not connected, 0xFF = n/a
 static const uint16_t REG_REMOTE_USED = 0x0202;      // un32, bit 0 = AC IN1 current limit
 static const uint16_t REG_AC_IN1_LIMIT = 0x0210;     // un16, 0.1 A, active limit (read only)
 static const uint16_t REG_AC_IN1_LIMIT_MIN = 0x0211; // un16, 0.1 A
@@ -193,6 +197,17 @@ void MultiRS::register_text_sensor(MultiRSTextSensor *sensor) {
 }
 #endif
 
+#ifdef USE_BINARY_SENSOR
+void MultiRS::register_binary_sensor(MultiRSBinarySensor *sensor) {
+  this->binary_sensors_.push_back(sensor);
+  switch (sensor->get_kind()) {
+    case BINARY_AC_IN_CONNECTED: this->poll_regs_.insert(REG_ACTIVE_INPUT); break;
+    case BINARY_REMOTE_CONTROL: this->poll_regs_.insert(REG_REMOTE_USED); break;
+    default: this->poll_regs_.insert(REG_DEVICE_STATE); break;
+  }
+}
+#endif
+
 #ifdef USE_NUMBER
 void MultiRS::register_number(MultiRSNumber *number) {
   this->numbers_.push_back(number);
@@ -232,6 +247,18 @@ void MultiRS::publish_sensor_(uint8_t kind, float value) {
 void MultiRS::publish_text_sensor_(uint8_t kind, const std::string &value) {
 #ifdef USE_TEXT_SENSOR
   for (auto *s : this->text_sensors_) {
+    if (s->get_kind() == kind)
+      s->publish_state(value);
+  }
+#else
+  (void) kind;
+  (void) value;
+#endif
+}
+
+void MultiRS::publish_binary_sensor_(uint8_t kind, bool value) {
+#ifdef USE_BINARY_SENSOR
+  for (auto *s : this->binary_sensors_) {
     if (s->get_kind() == kind)
       s->publish_state(value);
   }
@@ -585,8 +612,20 @@ void MultiRS::on_vreg(uint16_t reg, const uint8_t *data, uint16_t len) {
 
   switch (reg) {
     case REG_DEVICE_STATE:
-      if (len >= 1)
-        this->publish_text_sensor_(TEXT_STATE, vecan::device_state_name(data[0]));
+      if (len >= 1) {
+        uint8_t st = data[0];
+        this->publish_text_sensor_(TEXT_STATE, vecan::device_state_name(st));
+        if (st != 0xFF) {  // 0xFF = not available
+          bool charging = (st >= 0x03 && st <= 0x07) || st == 0xF6 || st == 0xF7;
+          this->publish_binary_sensor_(BINARY_CHARGING, charging);
+          this->publish_binary_sensor_(BINARY_INVERTING, st == 0x09);
+          this->publish_binary_sensor_(BINARY_FAULT, st == 0x02);
+        }
+      }
+      break;
+    case REG_ACTIVE_INPUT:
+      if (len >= 1 && data[0] != 0xFF)
+        this->publish_binary_sensor_(BINARY_AC_IN_CONNECTED, data[0] != 0xF0);
       break;
     case REG_ERROR:
       if (len >= 1)
@@ -615,6 +654,7 @@ void MultiRS::on_vreg(uint16_t reg, const uint8_t *data, uint16_t len) {
         uint32_t raw = vecan::rd_u32(data);
         this->on_register_value_(reg, raw);
         this->note_remote_control_(raw);
+        this->publish_binary_sensor_(BINARY_REMOTE_CONTROL, (raw & REMOTE_BIT_AC_IN1_LIMIT) != 0);
       }
       break;
     case REG_AC_IN1_LIMIT:         // un16, 0.1 A, 0xFFFF = not available

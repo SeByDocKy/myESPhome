@@ -53,6 +53,14 @@ enum SwitchKind : uint8_t {
   SWITCH_WEAK_AC_INPUT = 2,             // register 0xD067, bits 4-5
 };
 
+enum BinarySensorKind : uint8_t {
+  BINARY_CHARGING = 0,           // device state 0x0201: bulk, absorption, float, storage, equalize, ...
+  BINARY_INVERTING = 1,          // device state 0x0201 = inverting
+  BINARY_FAULT = 2,              // device state 0x0201 = fault
+  BINARY_AC_IN_CONNECTED = 3,    // active AC input 0x0204: AC-IN1 / AC-IN2 (true), not connected (false)
+  BINARY_REMOTE_CONTROL = 4,     // 0x0202 bit 0: the AC input limit is under remote control
+};
+
 enum NumberKind : uint8_t {
   NUMBER_AC_IN_CURRENT_LIMIT = 0,  // registers 0x0210 (active) / 0x0214 (remote), units of 0.1 A
 };
@@ -66,6 +74,9 @@ class MultiRSSensor;
 #endif
 #ifdef USE_TEXT_SENSOR
 class MultiRSTextSensor;
+#endif
+#ifdef USE_BINARY_SENSOR
+class MultiRSBinarySensor;
 #endif
 #ifdef USE_NUMBER
 class MultiRSNumber;
@@ -99,6 +110,9 @@ class MultiRS : public PollingComponent, public vecan::VeCanDevice {
 #ifdef USE_TEXT_SENSOR
   void register_text_sensor(MultiRSTextSensor *sensor);
 #endif
+#ifdef USE_BINARY_SENSOR
+  void register_binary_sensor(MultiRSBinarySensor *sensor);
+#endif
 #ifdef USE_NUMBER
   void register_number(MultiRSNumber *number);
   /// Request a new AC input current limit (A). The entity only changes once the device has confirmed it.
@@ -127,6 +141,7 @@ class MultiRS : public PollingComponent, public vecan::VeCanDevice {
  protected:
   void publish_sensor_(uint8_t kind, float value);
   void publish_text_sensor_(uint8_t kind, const std::string &value);
+  void publish_binary_sensor_(uint8_t kind, bool value);
   void request_(uint16_t reg);
 
   // --- register writes ---------------------------------------------------------------------------
@@ -189,6 +204,9 @@ class MultiRS : public PollingComponent, public vecan::VeCanDevice {
 #endif
 #ifdef USE_TEXT_SENSOR
   std::vector<MultiRSTextSensor *> text_sensors_;
+#endif
+#ifdef USE_BINARY_SENSOR
+  std::vector<MultiRSBinarySensor *> binary_sensors_;
 #endif
 #ifdef USE_NUMBER
   std::vector<MultiRSNumber *> numbers_;

@@ -297,6 +297,9 @@ product family); the AC input registers and the other AC output ones are unconfi
 | `model` | VREG `0x010B`, read once |
 | `serial_number` | VREG `0x010A`, read once |
 
+**`binary_sensor`** (5): `charging`, `inverting`, `fault` (from state `0x0201`), `ac_in_connected` (`0x0204`, active AC
+input) and `remote_control` (`0x0202` bit 0).
+
 **`switch`** (3, writable, need `write_enabled: true`). All three are 2-bit fields of register `0xD067`
 ("AC input 1 control behaviour": 1 = yes, 2 = no, 0 = not applicable).
 
@@ -323,7 +326,7 @@ component sends a raw VREG write, which is **unverified** on a real unit.
 | `mode` | `0x0200` (un8) | Charger only (1), Inverter only (2), On (3), Off (4), Eco (5); values are an assumption. "Off" really switches the device off. |
 
 Not covered: number entities for the charge limits (unknown scales), the ESS power limits `0xD09F` / `0xD0A0` (60 s timeout,
-need periodic refresh), AC input 2 and binary sensors (the switches already show the state).
+need periodic refresh), and AC input 2.
 
 ### Verifying your Multi RS
 
