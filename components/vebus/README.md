@@ -20,8 +20,9 @@ Native ESPHome component (ESP32, ESP-IDF) for the Victron **VE.Bus** (MultiPlus 
 - With `listen_only: false` it reads AC/DC values, device state and firmware version, and can change
   the mode, the AC input current limit, the charge state and the ESS setpoint
 
-VE.Bus is **not** CAN: an MCP2515 / MCP2518FD cannot be used here. Only a single unit is handled
-(no parallel or three phase system).
+VE.Bus is **not** CAN: an MCP2515 / MCP2518FD cannot be used here. Only one unit per VE.Bus is
+handled (no parallel, split phase or three phase system). Several independent units are possible,
+see [Two units on one ESP32](#two-units-on-one-esp32).
 
 ## Hardware: isolated RS485 transceiver
 
@@ -138,6 +139,28 @@ declared in `uart:`.
 | `invert_dc_current` | `false` | flip the sign of DC current, battery current and battery power |
 | `log_raw_frames` | `false` | log frames in hex (sync frames excluded) |
 | `update_interval` | `2s` | publication interval |
+
+### Two units on one ESP32
+
+For two **independent** units, each one needs its own VE.Bus, isolated transceiver and `uart:`, and a
+`vebus:` instance. Do not link the two units together by VE.Bus. See
+[test_vebus_dual.yaml](test_vebus_dual.yaml).
+
+```yaml
+vebus:
+  - id: vebus_hub_1
+    uart_id: vebus_uart_1
+  - id: vebus_hub_2
+    uart_id: vebus_uart_2
+```
+
+- every platform entry selects its unit with `vebus_id`
+- all options and entities are per instance, `tx_enable` included
+- an ESP32 has three UARTs and the logger usually takes one, which leaves two
+- log messages start with the UART number
+- the two buses are not synchronized: look for "Missed transmit slots" and `response_timeouts`
+
+Validate one unit first. Two instances have not been tested on hardware.
 
 ## Entities
 

@@ -1,0 +1,142 @@
+# Two independent MultiPlus on one ESP32: one VE.Bus, one isolated transceiver and one uart each.
+# The units must NOT be linked together by VE.Bus.
+substitutions:
+  name: multiplus2
+
+esphome:
+  name: ${name}
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+external_components:
+  - source: github://SeByDocKy/myESPhome
+    components: [vebus]
+
+logger:
+  level: DEBUG
+
+api:
+
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+uart:
+  - id: vebus_uart_1
+    tx_pin: GPIO22           # DI
+    rx_pin: GPIO21           # RO
+    flow_control_pin: GPIO17 # DE + /RE
+    baud_rate: 256000
+    rx_buffer_size: 2048
+  - id: vebus_uart_2
+    tx_pin: GPIO25
+    rx_pin: GPIO26
+    flow_control_pin: GPIO27
+    baud_rate: 256000
+    rx_buffer_size: 2048
+
+vebus:
+  - id: vebus_hub_1
+    uart_id: vebus_uart_1
+    listen_only: true
+  - id: vebus_hub_2
+    uart_id: vebus_uart_2
+    listen_only: true
+
+binary_sensor:
+  - platform: vebus
+    vebus_id: vebus_hub_1
+    sync:
+      name: ${name}_1_sync
+    mains_on:
+      name: ${name}_1_mains_on
+    inverter_on:
+      name: ${name}_1_inverter_on
+  - platform: vebus
+    vebus_id: vebus_hub_2
+    sync:
+      name: ${name}_2_sync
+    mains_on:
+      name: ${name}_2_mains_on
+    inverter_on:
+      name: ${name}_2_inverter_on
+
+sensor:
+  - platform: vebus
+    vebus_id: vebus_hub_1
+    dc_current:
+      name: ${name}_1_dc_current
+    checksum_errors:
+      name: ${name}_1_checksum_errors
+    response_timeouts:
+      name: ${name}_1_response_timeouts
+    battery_voltage:
+      name: ${name}_1_battery_voltage
+    battery_power:
+      name: ${name}_1_battery_power
+    ac_input_power:
+      name: ${name}_1_ac_input_power
+    ac_output_power:
+      name: ${name}_1_ac_output_power
+  - platform: vebus
+    vebus_id: vebus_hub_2
+    dc_current:
+      name: ${name}_2_dc_current
+    checksum_errors:
+      name: ${name}_2_checksum_errors
+    response_timeouts:
+      name: ${name}_2_response_timeouts
+    battery_voltage:
+      name: ${name}_2_battery_voltage
+    battery_power:
+      name: ${name}_2_battery_power
+    ac_input_power:
+      name: ${name}_2_ac_input_power
+    ac_output_power:
+      name: ${name}_2_ac_output_power
+
+text_sensor:
+  - platform: vebus
+    vebus_id: vebus_hub_1
+    device_state:
+      name: ${name}_1_device_state
+  - platform: vebus
+    vebus_id: vebus_hub_2
+    device_state:
+      name: ${name}_2_device_state
+
+switch:
+  - platform: vebus
+    vebus_id: vebus_hub_1
+    tx_enable:
+      name: ${name}_1_tx_enable
+  - platform: vebus
+    vebus_id: vebus_hub_2
+    tx_enable:
+      name: ${name}_2_tx_enable
+
+number:
+  - platform: vebus
+    vebus_id: vebus_hub_1
+    ess_setpoint:
+      name: ${name}_1_ess_setpoint
+  - platform: vebus
+    vebus_id: vebus_hub_2
+    ess_setpoint:
+      name: ${name}_2_ess_setpoint
+
+select:
+  - platform: vebus
+    vebus_id: vebus_hub_1
+    mode:
+      name: ${name}_1_mode
+  - platform: vebus
+    vebus_id: vebus_hub_2
+    mode:
+      name: ${name}_2_mode

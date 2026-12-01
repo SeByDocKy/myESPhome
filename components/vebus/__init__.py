@@ -33,7 +33,8 @@ import esphome.final_validate as fv
 
 CODEOWNERS = ["@SeByDocKy"]
 DEPENDENCIES = ["esp32", "uart"]
-MULTI_CONF = False
+# One instance per VE.Bus, each one with its own uart and transceiver
+MULTI_CONF = True
 
 vebus_ns = cg.esphome_ns.namespace("vebus")
 VEBusComponent = vebus_ns.class_("VEBusComponent", cg.PollingComponent)
@@ -79,6 +80,11 @@ CONFIG_SCHEMA = cv.All(
 
 def _final_validate(config):
     listen_only = config[CONF_LISTEN_ONLY]
+    full_config = fv.full_config.get()
+    uart_id = config[CONF_UART_ID]
+    hubs = full_config["vebus"]
+    if sum(str(hub[CONF_UART_ID]) == str(uart_id) for hub in hubs) > 1:
+        raise cv.Invalid(f"Each vebus needs its own uart: '{uart_id}' is used twice")
     uart.final_validate_device_schema(
         "vebus",
         baud_rate=256000,
@@ -89,8 +95,6 @@ def _final_validate(config):
         stop_bits=1,
     )(config)
 
-    full_config = fv.full_config.get()
-    uart_id = config[CONF_UART_ID]
     bus = full_config.get_config_for_path(full_config.get_path_for_id(uart_id)[:-1])
     if bus[CONF_RX_BUFFER_SIZE] < MIN_RX_BUFFER_SIZE:
         raise cv.Invalid(

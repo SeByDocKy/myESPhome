@@ -81,7 +81,7 @@ void VEBusComponent::setup() {
   this->last_loop_ms_ = millis();
   // High priority, on the core which does not run Wi-Fi
   if (xTaskCreatePinnedToCore(rx_task_, "vebus_rx", 4096, this, 19, &this->task_, portNUM_PROCESSORS - 1) != pdPASS) {
-    ESP_LOGE(TAG, "Cannot create the RX task");
+    ESP_LOGE(TAG, "UART%d: Cannot create the RX task", static_cast<int>(this->uart_num_));
     this->mark_failed();
   }
 }
@@ -176,8 +176,12 @@ void VEBusComponent::transmit_slot_(int64_t sync_us, uint8_t frame_nr) {
   // Sleep most of the delay, then busy wait the last millisecond or two
   if (wait > 2000)
     vTaskDelay(pdMS_TO_TICKS((wait - 1000) / 1000));
-  while (esp_timer_get_time() < target)
-    esp_rom_delay_us(20);
+  // Yield while waiting: the task of a second instance has the same priority and core, and must
+  // neither be delayed nor delay this one
+  while (esp_timer_get_time() < target) {
+    taskYIELD();
+    esp_rom_delay_us(5);
+  }
   if (esp_timer_get_time() - target > TX_WINDOW_US) {
     this->missed_slots_++;
     return;
@@ -315,11 +319,11 @@ bool VEBusComponent::can_command_(const char *what) const {
   if (this->engine_mutex_ == nullptr || this->is_failed())
     return false;
   if (this->listen_only_) {
-    ESP_LOGW(TAG, "%s refused: listen_only is true", what);
+    ESP_LOGW(TAG, "UART%d: %s refused: listen_only is true", static_cast<int>(this->uart_num_), what);
     return false;
   }
   if (!this->tx_enabled_) {
-    ESP_LOGW(TAG, "%s refused: transmission is disabled", what);
+    ESP_LOGW(TAG, "UART%d: %s refused: transmission is disabled", static_cast<int>(this->uart_num_), what);
     return false;
   }
   return true;
@@ -338,7 +342,7 @@ bool VEBusComponent::set_ess_setpoint(float watts) {
     this->engine_.set_ess_setpoint(static_cast<int16_t>(lroundf(raw)), millis());
   xSemaphoreGive(this->engine_mutex_);
   if (missing)
-    ESP_LOGW(TAG, "ESS setpoint refused: ESS assistant not found (yet) in this unit");
+    ESP_LOGW(TAG, "UART%d: ESS setpoint refused: ESS assistant not found (yet) in this unit", static_cast<int>(this->uart_num_));
   return !missing;
 }
 
@@ -349,14 +353,14 @@ bool VEBusComponent::set_ac_input_current_limit(float amps) {
   const bool ok = this->engine_.set_ac_limit(amps);
   xSemaphoreGive(this->engine_mutex_);
   if (!ok)
-    ESP_LOGW(TAG, "AC input current limit refused: setting range not read from the unit yet");
+    ESP_LOGW(TAG, "UART%d: AC input current limit refused: setting range not read from the unit yet", static_cast<int>(this->uart_num_));
   return ok;
 }
 
 bool VEBusComponent::set_mode(size_t index) {
   if (index >= sizeof(MODE_STATES) || !this->can_command_("Mode change"))
     return false;
-  ESP_LOGI(TAG, "Mode change requested: %s", MODE_NAMES[index]);
+  ESP_LOGI(TAG, "UART%d: Mode change requested: %s", static_cast<int>(this->uart_num_), MODE_NAMES[index]);
   xSemaphoreTake(this->engine_mutex_, portMAX_DELAY);
   this->engine_.set_switch_state(MODE_STATES[index]);
   xSemaphoreGive(this->engine_mutex_);
@@ -379,7 +383,7 @@ bool VEBusComponent::set_ess_flag(uint8_t bit, bool state) {
   const bool ok = this->engine_.set_ess_flag(bit, state);
   xSemaphoreGive(this->engine_mutex_);
   if (!ok)
-    ESP_LOGW(TAG, "ESS flag refused: flags not read from the unit yet");
+    ESP_LOGW(TAG, "UART%d: ESS flag refused: flags not read from the unit yet", static_cast<int>(this->uart_num_));
   return ok;
 }
 
@@ -460,9 +464,9 @@ void VEBusComponent::publish_readings_(const Values &values) {
 
   if (values.ess_searched && !this->ess_reported_) {
     if (values.ess_setpoint_id != 0) {
-      ESP_LOGI(TAG, "ESS assistant found, setpoint at RAM id %u", values.ess_setpoint_id);
+      ESP_LOGI(TAG, "UART%d: ESS assistant found, setpoint at RAM id %u", static_cast<int>(this->uart_num_), values.ess_setpoint_id);
     } else {
-      ESP_LOGW(TAG, "No ESS assistant found");
+      ESP_LOGW(TAG, "UART%d: No ESS assistant found", static_cast<int>(this->uart_num_));
     }
   }
   this->ess_reported_ = values.ess_searched;
@@ -519,7 +523,7 @@ void VEBusComponent::loop() {
   RawFrame raw;
   for (int i = 0; i < 4 && this->raw_queue_ != nullptr && xQueueReceive(this->raw_queue_, &raw, 0) == pdTRUE; i++) {
     char hex[format_hex_pretty_size(MAX_FRAME)];
-    ESP_LOGD(TAG, "%s %s", raw.tx ? "TX" : "RX", format_hex_pretty_to(hex, raw.data, raw.len, ' '));
+    ESP_LOGD(TAG, "UART%d: %s %s", static_cast<int>(this->uart_num_), raw.tx ? "TX" : "RX", format_hex_pretty_to(hex, raw.data, raw.len, ' '));
   }
 
   if (this->engine_mutex_ == nullptr)
@@ -529,9 +533,9 @@ void VEBusComponent::loop() {
   xSemaphoreGive(this->engine_mutex_);
   const bool cleared = this->ess_cleared_.exchange(false);
   if (expired)
-    ESP_LOGW(TAG, "ESS setpoint not renewed in time: 0 W is applied");
+    ESP_LOGW(TAG, "UART%d: ESS setpoint not renewed in time: 0 W is applied", static_cast<int>(this->uart_num_));
   if (cleared)
-    ESP_LOGW(TAG, "ESS setpoint dropped: it has to be set again");
+    ESP_LOGW(TAG, "UART%d: ESS setpoint dropped: it has to be set again", static_cast<int>(this->uart_num_));
 #ifdef USE_NUMBER
   if (this->ess_setpoint_number_ != nullptr) {
     if (cleared) {
@@ -565,10 +569,10 @@ void VEBusComponent::update() {
 
   this->publish_readings_(values);
   if (errors > this->reported_errors_)
-    ESP_LOGW(TAG, "%u request(s) refused by the unit", static_cast<unsigned>(errors - this->reported_errors_));
+    ESP_LOGW(TAG, "UART%d: %u request(s) refused by the unit", static_cast<int>(this->uart_num_), static_cast<unsigned>(errors - this->reported_errors_));
   this->reported_errors_ = errors;
   if (this->missed_slots_ > 0)
-    ESP_LOGD(TAG, "Missed transmit slots: %u", static_cast<unsigned>(this->missed_slots_.exchange(0)));
+    ESP_LOGD(TAG, "UART%d: Missed transmit slots: %u", static_cast<int>(this->uart_num_), static_cast<unsigned>(this->missed_slots_.exchange(0)));
 
 #ifdef USE_SELECT
   if (this->mode_select_ != nullptr && synced && data.has_leds) {
@@ -579,7 +583,7 @@ void VEBusComponent::update() {
 #endif
 
   if (this->raw_queue_ != nullptr && this->raw_dropped_ > 0)
-    ESP_LOGD(TAG, "Raw frames not logged: %u", static_cast<unsigned>(this->raw_dropped_.exchange(0)));
+    ESP_LOGD(TAG, "UART%d: Raw frames not logged: %u", static_cast<int>(this->uart_num_), static_cast<unsigned>(this->raw_dropped_.exchange(0)));
 
 #ifdef USE_BINARY_SENSOR
   if (this->sync_binary_sensor_ != nullptr)
