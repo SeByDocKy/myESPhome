@@ -12,27 +12,61 @@ Native ESPHome component (ESP32, ESP-IDF) for the Victron **VE.Bus** (MultiPlus 
 
 - Receives VE.Bus frames (RS485, 256000 baud, 8N1) and checks their checksum
 - Decodes the broadcast frames `0x41` (LEDs, AC input current limits) and `0x80` (DC current, temperature)
-- Never transmits: TX is not connected to the UART and is held high
+- Never transmits: TX is not connected to the UART and is held high, `flow_control_pin` (DE) is held low
 
 VE.Bus is **not** CAN: an MCP2515 / MCP2518FD cannot be used here.
 
-## Hardware: LilyGo T-CAN485
+## Hardware: isolated RS485 transceiver
 
-| Signal | GPIO |
-|--------|------|
-| RS485 TX (DI) | 22 |
-| RS485 RX (RO) | 21 |
-| /RE | 17 |
-| /SHDN | 19 |
-| 5V enable | 16 |
+Requirements:
 
-Modifications (check the designators against the schematic of your board revision):
+- at least 500 kbps (VE.Bus runs at 256000 baud)
+- isolated, including the supply of the bus side
+- 3.3 V logic
+- driver enable (DE) and receiver enable (/RE) accessible
+- high impedance on the bus: **no 120 ohm termination, no bias resistors**, no common mode choke,
+  no capacitors on A/B
 
-- remove C9 and C11 (100 pF on A and B)
-- remove the common mode choke L2 and bridge both lines
-- remove the 120 ohm termination (R6)
+Cheap "isolated RS485" modules often fit a termination and bias resistors, or switch direction
+automatically with a pull-up/pull-down network on A/B: check before connecting.
 
-Sources disagree on the termination: pv-baxi requires a high impedance bus, mkrasselt1 keeps R6.
+Suitable chips are the ADM2587E (500 kbps, integrated isolated DC-DC) or the ADM2483 (500 kbps,
+needs a separate isolated supply for the bus side).
+
+### Wiring (half duplex transceiver)
+
+| Transceiver | ESP32 | Option |
+|-------------|-------|--------|
+| DI / TxD | GPIO22 | `tx_pin` |
+| RO / RxD | GPIO21 | `rx_pin` |
+| DE and /RE tied together | GPIO17 | `flow_control_pin` |
+| VCC, GND (logic side) | 3V3, GND | |
+
+A, B and the isolated ground go to VE.Bus. Do not connect the logic ground to the bus ground.
+
+### Is `flow_control_pin` mandatory?
+
+No. DE must never float or be high while listening, so either:
+
+- wire DE and /RE to a GPIO and set `flow_control_pin` (driven low in listen-only mode), and add a
+  10 kohm pull-down on this line because the GPIO floats during boot; or
+- tie DE and /RE to GND and omit `flow_control_pin`. The transceiver then cannot transmit at all.
+
+Transmission, in a later phase, will need the GPIO.
+
+### Example module (not tested)
+
+[MikroE RS485 Isolator Click](https://www.mikroe.com/rs485-isolator-click) (MIKROE-2673, ADM2682E,
+isolated signal and power):
+
+- **remove the TERM jumper** (120 ohm, fitted by default)
+- set VCC SEL to 3V3 (default)
+- the receiver (A/B) and the driver (Y/Z) have separate terminals. For listen-only, connect VE.Bus
+  to A/B only and leave Y/Z open. Half duplex needs A linked to Y and B linked to Z
+- on the mikroBUS connector, /RE is the RST pin and DE is the CS pin
+- check the schematic and measure the resistance between A and B (unpowered): it must not be low
+
+### VE.Bus connector
 
 **Check the RJ45 pinout with a multimeter before connecting.** Published pinouts disagree:
 
@@ -43,13 +77,6 @@ Sources disagree on the termination: pv-baxi requires a high impedance bus, mkra
 
 Pin 2 carries about 12 V according to pv-baxi.
 
-The MAX13487E receiver input resistance is 48 kohm minimum (datasheet), below the 100 kohm advised by
-pv-baxi. mkrasselt1 reports using this board. For a dedicated PCB, prefer an isolated transceiver with
-a higher input resistance and an explicit driver enable (DE) pin.
-
-The board is not isolated: do not connect USB and VE.Bus at the same time. Flash once over USB,
-then use OTA and Wi-Fi logs.
-
 ## Configuration
 
 See [test_vebus.yaml](test_vebus.yaml).
@@ -57,8 +84,8 @@ See [test_vebus.yaml](test_vebus.yaml).
 | Option | Default | Description |
 |--------|---------|-------------|
 | `tx_pin`, `rx_pin` | required | RS485 data pins |
-| `flow_control_pin` | none | /RE, driven low |
-| `shutdown_pin` | none | /SHDN, driven high once the UART is ready |
+| `flow_control_pin` | none | DE and /RE, driven low |
+| `shutdown_pin` | none | transceiver /SHDN if any, driven high once the UART is ready |
 | `power_pin` | none | transceiver supply enable, driven high |
 | `listen_only` | `true` | only `true` is accepted for now |
 | `log_raw_frames` | `false` | log received frames in hex (sync frames excluded) |

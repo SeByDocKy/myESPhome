@@ -31,10 +31,11 @@ static void set_output(int pin, int level) {
 
 void VEBusComponent::setup() {
   // Listen-only guarantee: TX is never routed to the UART. It is a plain GPIO held
-  // high, which keeps the driver of an auto-direction transceiver disabled.
+  // high, which keeps the driver of an auto-direction transceiver disabled. Transceivers with a
+  // DE input are held in reception by flow_control_pin.
   set_output(this->shutdown_pin_, 0);
   set_output(this->tx_pin_, 1);
-  set_output(this->flow_control_pin_, 0);  // /RE low: receiver enabled
+  set_output(this->flow_control_pin_, 0);  // DE low: driver off, /RE low: receiver on
   set_output(this->power_pin_, 1);
 
   // Take the highest free UART, ESPHome "uart:" buses are allocated from the lowest

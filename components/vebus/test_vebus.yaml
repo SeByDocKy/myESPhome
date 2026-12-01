@@ -29,14 +29,12 @@ wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
 
-# LilyGo T-CAN485 (modified, see README). The hub owns the UART: no "uart:" block.
+# Isolated RS485 transceiver, see README. The hub owns the UART: no "uart:" block.
 vebus:
   id: vebus_hub
-  tx_pin: GPIO22
-  rx_pin: GPIO21
-  flow_control_pin: GPIO17   # /RE
-  shutdown_pin: GPIO19       # /SHDN
-  power_pin: GPIO16          # 5V enable
+  tx_pin: GPIO22             # DI
+  rx_pin: GPIO21             # RO
+  flow_control_pin: GPIO17   # DE + /RE (omit if both are tied to GND)
   listen_only: true          # only value supported for now
   log_raw_frames: false      # hex dump of received frames (sync frames excluded)
   invert_dc_current: false   # expected sign: negative = discharge, positive = charge
