@@ -73,51 +73,78 @@ the wiring and the bus termination (120 Ω at both ends).
 
 ## Entities
 
-41 entities: 23 sensors, 7 text sensors, 5 binary sensors, 4 numbers, 1 select, 1 switch.
+41 entities. Every platform takes `smartsolar_id: <id>`.
 
-| Platform | Key | Source | Unit / values | Writable |
-|----------|-----|--------|---------------|----------|
-| sensor | `battery_voltage` | PGN 127508, `battery_instance` | V | no |
-| sensor | `battery_current` | PGN 127508, `battery_instance` | A | no |
-| sensor | `battery_power` | computed (V × I) | W | no |
-| sensor | `battery_temperature` | PGN 127508, `battery_instance` | °C | no |
-| sensor | `pv_voltage` | PGN 127508, `pv_instance` | V | no |
-| sensor | `pv_current` | PGN 127508, `pv_instance` | A | no |
-| sensor | `pv_power` | computed (V × I) | W | no |
-| sensor | `energy_today` | VREG `0xEDD3` | kWh | no |
-| sensor | `energy_yesterday` | VREG `0xEDD1` | kWh | no |
-| sensor | `energy_total` | VREG `0xEDDD` | kWh | no |
-| sensor | `max_power_today` | VREG `0xEDD2` | W | no |
-| sensor | `max_power_yesterday` | VREG `0xEDD0` | W | no |
-| sensor | `internal_temperature` | VREG `0xEDDB` | °C | no |
-| sensor | `absorption_voltage` | VREG `0xEDF7` | V | no (see `number`) |
-| sensor | `float_voltage` | VREG `0xEDF6` | V | no (see `number`) |
-| sensor | `max_charge_current` | VREG `0xEDF0` | A | no (see `number`) |
-| sensor | `input_voltage` | VREG `0xEDBB` (PV side seen by the charger) | V | no |
-| sensor | `input_power` | VREG `0xEDBC` | W | no |
-| sensor | `output_voltage` | VREG `0xEDD5` (battery side) | V | no |
-| sensor | `output_current` | VREG `0xEDD7` | A | no |
-| sensor | `output_power` | VREG `0xEDD6` | W | no |
-| sensor | `charger_max_current` | VREG `0xEDDF` (charger rating) | A | no |
-| sensor | `battery_temperature_reg` | VREG `0xEDEC` (K converted to °C) | °C | no |
-| text_sensor | `state` | VREG `0x0201` | Off, Bulk, Absorption, Float, ... (v23 table) | no |
-| text_sensor | `error` | VREG `0xEDDA` | charger error as text (v23 table) | no |
-| text_sensor | `firmware_version` | VREG `0x0102` | e.g. `1.23`, read once | no |
-| text_sensor | `model` | VREG `0x010B` | product name, read once | no |
-| text_sensor | `serial_number` | VREG `0x010A` | read once | no |
-| text_sensor | `tracker_mode` | VREG `0xEDB3` | Off, Limited, MPP tracking | no |
-| text_sensor | `additional_state` | VREG `0xEDD4` | active items, e.g. Temperature dimming, or None | no |
-| binary_sensor | `relay` | PGN 127501, status 1 | on / off | no |
-| binary_sensor | `alarm` | PGN 127501, status 2 | on / off | no |
-| binary_sensor | `low_voltage` | PGN 127501, status 3 | on / off | no |
-| binary_sensor | `high_voltage` | PGN 127501, status 4 | on / off | no |
-| binary_sensor | `solar_activity` | PGN 127501, status 5 | on / off | no |
-| number | `absorption_voltage` | VREG `0xEDF7` (un16, 0.01 V) | V | **yes** |
-| number | `float_voltage` | VREG `0xEDF6` (un16, 0.01 V) | V | **yes** |
-| number | `equalization_voltage` | VREG `0xEDF4` (un16, 0.01 V) | V | **yes** |
-| number | `max_charge_current` | VREG `0xEDF0` (un16, 0.1 A) | A | **yes** |
-| select | `battery_type` | VREG `0xEDF1` (un8) | the entries of `types` (255 = user defined) | **yes** |
-| switch | `charger` | VREG `0x0200` device mode | on / off | **yes** |
+### Sensors (23)
+
+| Key | Source | Unit |
+|---|---|---|
+| `battery_voltage` | PGN 127508, `battery_instance` | V |
+| `battery_current` | PGN 127508, `battery_instance` | A |
+| `battery_power` | computed (V × I) | W |
+| `battery_temperature` | PGN 127508, `battery_instance` | °C |
+| `pv_voltage` | PGN 127508, `pv_instance` | V |
+| `pv_current` | PGN 127508, `pv_instance` | A |
+| `pv_power` | computed (V × I) | W |
+| `energy_today` | VREG `0xEDD3` | kWh |
+| `energy_yesterday` | VREG `0xEDD1` | kWh |
+| `energy_total` | VREG `0xEDDD` | kWh |
+| `max_power_today` | VREG `0xEDD2` | W |
+| `max_power_yesterday` | VREG `0xEDD0` | W |
+| `internal_temperature` | VREG `0xEDDB` | °C |
+| `absorption_voltage` | VREG `0xEDF7` (read only here, see Numbers) | V |
+| `float_voltage` | VREG `0xEDF6` (read only here, see Numbers) | V |
+| `max_charge_current` | VREG `0xEDF0` (read only here, see Numbers) | A |
+| `input_voltage` | VREG `0xEDBB` (PV side seen by the charger) | V |
+| `input_power` | VREG `0xEDBC` | W |
+| `output_voltage` | VREG `0xEDD5` (battery side) | V |
+| `output_current` | VREG `0xEDD7` | A |
+| `output_power` | VREG `0xEDD6` | W |
+| `charger_max_current` | VREG `0xEDDF` (charger rating) | A |
+| `battery_temperature_reg` | VREG `0xEDEC` (K converted to °C) | °C |
+
+### Text sensors (7)
+
+| Key | Source | Values |
+|---|---|---|
+| `state` | VREG `0x0201` | Off, Low power, Fault, Bulk, Absorption, Float, ... (v23 table) |
+| `error` | VREG `0xEDDA` | charger error as text (v23 table) |
+| `firmware_version` | VREG `0x0102` | e.g. `1.23`, read once |
+| `model` | VREG `0x010B` | product name, read once |
+| `serial_number` | VREG `0x010A` | read once |
+| `tracker_mode` | VREG `0xEDB3` | Off, Limited, MPP tracking |
+| `additional_state` | VREG `0xEDD4` | active items, e.g. Temperature dimming, or None |
+
+### Binary sensors (5)
+
+| Key | Source |
+|---|---|
+| `relay` | PGN 127501, status 1 |
+| `alarm` | PGN 127501, status 2 |
+| `low_voltage` | PGN 127501, status 3 |
+| `high_voltage` | PGN 127501, status 4 |
+| `solar_activity` | PGN 127501, status 5 (daylight / PV active) |
+
+### Numbers (4, writable)
+
+| Key | VREG | Unit |
+|---|---|---|
+| `absorption_voltage` | `0xEDF7` (un16, 0.01 V) | V |
+| `float_voltage` | `0xEDF6` (un16, 0.01 V) | V |
+| `equalization_voltage` | `0xEDF4` (un16, 0.01 V) | V |
+| `max_charge_current` | `0xEDF0` (un16, 0.1 A) | A |
+
+### Selects (1, writable)
+
+| Key | VREG | Options |
+|---|---|---|
+| `battery_type` | `0xEDF1` (un8) | the entries of `types` (255 = user defined) |
+
+### Switches (1, writable)
+
+| Key | VREG | Behaviour |
+|---|---|---|
+| `charger` | `0x0200` device mode | off = 4, on = last non-off mode |
 
 `input_*` and `output_*` come from registers that Victron defines for the HEX protocol; the docs say the charger
 normally broadcasts the live data as PGNs, so these registers may be absent on some models (they are then NACKed once and

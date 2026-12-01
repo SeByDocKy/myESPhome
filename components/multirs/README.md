@@ -24,46 +24,73 @@ multirs:
 
 ## Entities
 
-35 entities: 20 sensors, 5 text sensors, 5 binary sensors, 1 number, 1 select, 3 switches. The writable ones need `write_enabled: true`.
+35 entities. Every platform takes `multirs_id: <id>`. The writable ones need `write_enabled: true`.
 The scales of the register based sensors are assumptions (see below): correct them with a `multiply:` filter.
 
-| Platform | Key | Source | Unit / values | Writable |
-|----------|-----|--------|---------------|----------|
-| sensor | `battery_voltage` | PGN 127508 | V | no |
-| sensor | `battery_current` | PGN 127508 | A | no |
-| sensor | `battery_power` | computed (V × I) | W | no |
-| sensor | `battery_temperature` | PGN 127508 | °C | no |
-| sensor | `ac_in_voltage` | VREG `0x2230` (sn16, 0.01) | V | no |
-| sensor | `ac_in_current` | VREG `0x2231` (sn16, 0.1) | A | no |
-| sensor | `ac_in_power` | VREG `0x2234` (sn32, 1) | W | no |
-| sensor | `ac_in_apparent_power` | VREG `0x2235` (sn32, 1) | VA | no |
-| sensor | `ac_in_frequency` | VREG `0x2238` (un16, 0.01) | Hz | no |
-| sensor | `ac_out_voltage` | VREG `0x2200` (sn16, 0.01) | V | no |
-| sensor | `ac_out_current` | VREG `0x2201` (sn16, 0.1) | A | no |
-| sensor | `ac_out_power` | VREG `0x2204` (sn32, 1) | W | no |
-| sensor | `ac_out_apparent_power` | VREG `0x2205` (sn32, 1) | VA | no |
-| sensor | `ac_out_frequency` | VREG `0x2208` (un16, 0.01) | Hz | no |
-| sensor | `pv_voltage` | VREG `0xEDBB` (un16, 0.01) | V | no |
-| sensor | `pv_power` | VREG `0xEDBC` (un32, 0.01) | W | no |
-| sensor | `energy_today` | VREG `0xEDD3` (un32, 0.01) | kWh | no |
-| sensor | `energy_yesterday` | VREG `0xEDD1` (un32, 0.01) | kWh | no |
-| sensor | `energy_total` | VREG `0xEDDD` (un32, 0.01) | kWh | no |
-| sensor | `internal_temperature` | VREG `0xEDDB` (sn16, 0.01) | °C | no |
-| text_sensor | `state` | VREG `0x0201` | generic Victron device state | no |
-| text_sensor | `error` | VREG `0xEDDA` | charger error table (inverter specific codes: Unknown) | no |
-| text_sensor | `firmware_version` | VREG `0x0102` | read once | no |
-| text_sensor | `model` | VREG `0x010B` | read once | no |
-| text_sensor | `serial_number` | VREG `0x010A` | read once | no |
-| binary_sensor | `charging` | VREG `0x0201` in bulk / absorption / float / storage / equalize / ... | on / off | no |
-| binary_sensor | `inverting` | VREG `0x0201` = inverting | on / off | no |
-| binary_sensor | `fault` | VREG `0x0201` = fault | on / off | no |
-| binary_sensor | `ac_in_connected` | VREG `0x0204` (active input, 0xF0 = not connected) | on / off | no |
-| binary_sensor | `remote_control` | VREG `0x0202` bit 0 | on / off | no |
-| number | `ac_in_current_limit` | VREG `0x0214` write, `0x0210` shown (un16, 0.1 A) | A | **yes** |
-| select | `mode` | VREG `0x0200` (un8) | Charger only (1), Inverter only (2), On (3), Off (4), Eco (5) | **yes** |
-| switch | `ups_function` | VREG `0xD067` bits 0-1 | on / off | **yes** |
-| switch | `generator_load_moderation` | VREG `0xD067` bits 2-3 | on / off | **yes** |
-| switch | `weak_ac_input` | VREG `0xD067` bits 4-5 | on / off | **yes** |
+### Sensors (20)
+
+| Key | Source | Assumed scale | Unit |
+|---|---|---|---|
+| `battery_voltage` | PGN 127508 | NMEA 2000 | V |
+| `battery_current` | PGN 127508 | NMEA 2000 | A |
+| `battery_power` | computed (V × I) |  | W |
+| `battery_temperature` | PGN 127508 | NMEA 2000 | °C |
+| `ac_in_voltage` | VREG `0x2230` (sn16) | 0.01 | V |
+| `ac_in_current` | VREG `0x2231` (sn16) | 0.1 | A |
+| `ac_in_power` | VREG `0x2234` (sn32) | 1 | W |
+| `ac_in_apparent_power` | VREG `0x2235` (sn32) | 1 | VA |
+| `ac_in_frequency` | VREG `0x2238` (un16) | 0.01 | Hz |
+| `ac_out_voltage` | VREG `0x2200` (sn16) | 0.01 | V |
+| `ac_out_current` | VREG `0x2201` (sn16) | 0.1 | A |
+| `ac_out_power` | VREG `0x2204` (sn32) | 1 | W |
+| `ac_out_apparent_power` | VREG `0x2205` (sn32) | 1 | VA |
+| `ac_out_frequency` | VREG `0x2208` (un16) | 0.01 | Hz |
+| `pv_voltage` | VREG `0xEDBB` (un16) | 0.01 | V |
+| `pv_power` | VREG `0xEDBC` (un32) | 0.01 | W |
+| `energy_today` | VREG `0xEDD3` (un32) | 0.01 | kWh |
+| `energy_yesterday` | VREG `0xEDD1` (un32) | 0.01 | kWh |
+| `energy_total` | VREG `0xEDDD` (un32) | 0.01 | kWh |
+| `internal_temperature` | VREG `0xEDDB` (sn16) | 0.01 | °C |
+
+### Text sensors (5)
+
+| Key | Source | Values |
+|---|---|---|
+| `state` | VREG `0x0201` | generic Victron device state |
+| `error` | VREG `0xEDDA` | charger error table (inverter specific codes: Unknown) |
+| `firmware_version` | VREG `0x0102` | read once |
+| `model` | VREG `0x010B` | read once |
+| `serial_number` | VREG `0x010A` | read once |
+
+### Binary sensors (5)
+
+| Key | Source |
+|---|---|
+| `charging` | VREG `0x0201` in bulk / absorption / float / storage / equalize / repeated absorption / auto equalize |
+| `inverting` | VREG `0x0201` = inverting |
+| `fault` | VREG `0x0201` = fault |
+| `ac_in_connected` | VREG `0x0204` active input (AC-IN1 / AC-IN2 = on, `0xF0` not connected = off) |
+| `remote_control` | VREG `0x0202` bit 0 (AC input limit under remote control) |
+
+### Numbers (1, writable)
+
+| Key | VREG | Unit |
+|---|---|---|
+| `ac_in_current_limit` | `0x0214` write, `0x0210` shown (un16, 0.1 A) | A |
+
+### Selects (1, writable)
+
+| Key | VREG | Options |
+|---|---|---|
+| `mode` | `0x0200` (un8) | Charger only (1), Inverter only (2), On (3), Off (4), Eco (5) |
+
+### Switches (3, writable)
+
+| Key | VREG `0xD067` bits |
+|---|---|
+| `ups_function` | 0-1 |
+| `generator_load_moderation` | 2-3 |
+| `weak_ac_input` | 4-5 |
 
 Where the registers and scales come from: `0x0200`, `0x0201`, `0x0202`, `0x0210`-`0x0214` are defined in Victron's public
 *VE.Can registers* document (v23). `0x2200` (sn16, 0.01 V), `0x2201` (sn16, 0.1 A) and `0x2205` (sn32, 1 VA) are defined in
