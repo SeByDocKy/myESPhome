@@ -5,6 +5,7 @@
 
 #ifdef USE_ESP32
 
+#include "esphome/components/uart/uart_component_esp_idf.h"
 #ifdef USE_SENSOR
 #include "esphome/components/sensor/sensor.h"
 #endif
@@ -52,11 +53,12 @@ class VEBusComponent : public PollingComponent {
   void loop() override;
   void update() override;
   void dump_config() override;
-  void on_shutdown() override { this->tx_enabled_ = false; }
+  // Runs before the uart component deletes the driver (lower setup priority)
+  void on_shutdown() override;
   float get_setup_priority() const override { return setup_priority::DATA; }
 
+  void set_uart(uart::IDFUARTComponent *uart) { this->uart_ = uart; }
   void set_tx_pin(int pin) { this->tx_pin_ = pin; }
-  void set_rx_pin(int pin) { this->rx_pin_ = pin; }
   void set_flow_control_pin(int pin) { this->flow_control_pin_ = pin; }
   void set_shutdown_pin(int pin) { this->shutdown_pin_ = pin; }
   void set_power_pin(int pin) { this->power_pin_ = pin; }
@@ -148,7 +150,6 @@ class VEBusComponent : public PollingComponent {
   void publish_readings_(const Values &values);
 
   int tx_pin_{-1};
-  int rx_pin_{-1};
   int flow_control_pin_{-1};
   int shutdown_pin_{-1};
   int power_pin_{-1};
@@ -159,10 +160,10 @@ class VEBusComponent : public PollingComponent {
   uint32_t tx_delay_us_{8000};
   uint32_t ess_timeout_ms_{60000};
 
+  uart::IDFUARTComponent *uart_{nullptr};
   uart_port_t uart_num_{UART_NUM_MAX};
   TaskHandle_t task_{nullptr};
   QueueHandle_t raw_queue_{nullptr};
-  QueueHandle_t uart_events_{nullptr};
   SemaphoreHandle_t engine_mutex_{nullptr};
   Engine engine_;  // protected by engine_mutex_
   FrameParser parser_;  // used by the RX task only
@@ -179,6 +180,8 @@ class VEBusComponent : public PollingComponent {
   std::atomic<uint32_t> last_loop_ms_{0};
   std::atomic<bool> tx_enabled_{true};
   std::atomic<bool> ess_cleared_{false};
+  std::atomic<bool> stop_task_{false};
+  std::atomic<bool> task_stopped_{false};
 
   // Main loop only
   uint32_t published_ram_{0};

@@ -17,11 +17,8 @@ namespace vebus {
 
 static const char *const TAG = "vebus";
 
-static constexpr int BAUD_RATE = 256000;
-static constexpr int RX_BUFFER_SIZE = 2048;
 static constexpr uint32_t SYNC_TIMEOUT_MS = 1000;
 static constexpr UBaseType_t RAW_QUEUE_LENGTH = 16;
-static constexpr int UART_EVENT_QUEUE_LENGTH = 32;
 // A frame is sent between tx_delay and tx_delay + TX_WINDOW_US after a sync frame, or not at all
 static constexpr int64_t TX_WINDOW_US = 1500;
 // Highest accepted difference between two sync periods: more means that the sync was handled late
@@ -42,35 +39,22 @@ static void set_output(int pin, int level) {
 }
 
 void VEBusComponent::setup() {
-  // Listen-only guarantee: TX is never routed to the UART. It is a plain GPIO held
-  // high, which keeps the driver of an auto-direction transceiver disabled. Transceivers with a
-  // DE input are held in reception by flow_control_pin.
-  // With listen_only: false, the UART drives DE (RTS) only while it sends.
-  set_output(this->shutdown_pin_, 0);
-  set_output(this->tx_pin_, 1);
-  set_output(this->flow_control_pin_, 0);  // DE low: driver off, /RE low: receiver on
-  set_output(this->power_pin_, 1);
-
-  // Take the highest free UART, ESPHome "uart:" buses are allocated from the lowest
-  for (int i = UART_NUM_MAX - 1; i > 0; i--) {
-    if (!uart_is_driver_installed(static_cast<uart_port_t>(i))) {
-      this->uart_num_ = static_cast<uart_port_t>(i);
-      break;
-    }
-  }
-  if (this->uart_num_ == UART_NUM_MAX) {
-    ESP_LOGE(TAG, "No free UART");
+  // The uart component has installed the driver (higher setup priority)
+  if (this->uart_->is_failed()) {
+    ESP_LOGE(TAG, "The UART is not available");
     this->mark_failed();
     return;
   }
+  this->uart_num_ = static_cast<uart_port_t>(this->uart_->get_hw_serial_number());
 
-  uart_config_t config{};
-  config.baud_rate = BAUD_RATE;
-  config.data_bits = UART_DATA_8_BITS;
-  config.parity = UART_PARITY_DISABLE;
-  config.stop_bits = UART_STOP_BITS_1;
-  config.flow_ctrl = UART_HW_FLOWCTRL_DISABLE;
-  config.source_clk = UART_SCLK_DEFAULT;
+  set_output(this->shutdown_pin_, 0);
+  // Listen-only guarantee: TX and DE are taken back from the UART. They are plain GPIOs, TX held
+  // high (driver of an auto-direction transceiver disabled), DE low (driver off, /RE: receiver on).
+  if (this->listen_only_) {
+    set_output(this->tx_pin_, 1);
+    set_output(this->flow_control_pin_, 0);
+  }
+  set_output(this->power_pin_, 1);
 
   this->engine_mutex_ = xSemaphoreCreateMutex();
   if (this->engine_mutex_ == nullptr) {
@@ -84,27 +68,10 @@ void VEBusComponent::setup() {
     this->tx_enabled_ = false;
 #endif
 
-  esp_err_t err = uart_driver_install(this->uart_num_, RX_BUFFER_SIZE, 0, UART_EVENT_QUEUE_LENGTH,
-                                      &this->uart_events_, 0);
-  if (err == ESP_OK)
-    err = uart_param_config(this->uart_num_, &config);
-  if (err == ESP_OK && !this->listen_only_)
-    err = uart_set_mode(this->uart_num_, UART_MODE_RS485_HALF_DUPLEX);
-  if (err == ESP_OK) {
-    const int tx = this->listen_only_ ? UART_PIN_NO_CHANGE : this->tx_pin_;
-    const int rts = (this->listen_only_ || this->flow_control_pin_ < 0) ? UART_PIN_NO_CHANGE : this->flow_control_pin_;
-    err = uart_set_pin(this->uart_num_, tx, this->rx_pin_, rts, UART_PIN_NO_CHANGE);
-  }
   // Report received bytes quickly: the transmit slot is timed from the sync frame
-  if (err == ESP_OK)
-    err = uart_set_rx_timeout(this->uart_num_, 2);
-  if (err == ESP_OK)
-    err = uart_set_rx_full_threshold(this->uart_num_, 64);
-  if (err != ESP_OK) {
-    ESP_LOGE(TAG, "UART setup failed: %s", esp_err_to_name(err));
-    this->mark_failed();
-    return;
-  }
+  this->uart_->set_rx_timeout(2);
+  this->uart_->set_rx_full_threshold(64);
+  uart_flush_input(this->uart_num_);
 
   set_output(this->shutdown_pin_, 1);
 
@@ -226,13 +193,9 @@ void VEBusComponent::receive_() {
   uint8_t frame_nr = 0;
   int64_t previous_sync_us = 0;
   int64_t previous_period_us = 0;
-  while (true) {
-    uart_event_t event;
-    if (xQueueReceive(this->uart_events_, &event, pdMS_TO_TICKS(10)) == pdTRUE &&
-        (event.type == UART_FIFO_OVF || event.type == UART_BUFFER_FULL)) {
-      uart_flush_input(this->uart_num_);
-      xQueueReset(this->uart_events_);
-    }
+  while (!this->stop_task_) {
+    // Sleep until a byte arrives, at most 10 ms
+    const int first = uart_read_bytes(this->uart_num_, buffer, 1, pdMS_TO_TICKS(10));
 
     // After a silent bus, start again from empty data so that old values do not come back
     if (millis() - last_sync >= SYNC_TIMEOUT_MS) {
@@ -250,12 +213,8 @@ void VEBusComponent::receive_() {
 
     // A sync frame which is the very last thing received opens a transmit slot
     bool slot = false;
-    size_t available = 0;
-    while (uart_get_buffered_data_len(this->uart_num_, &available) == ESP_OK && available > 0) {
-      const int count =
-          uart_read_bytes(this->uart_num_, buffer, available < sizeof(buffer) ? available : sizeof(buffer), 0);
-      if (count <= 0)
-        break;
+    int count = first;
+    while (count > 0) {
       for (int i = 0; i < count; i++) {
         slot = false;
         const FrameType type = this->parser_.feed(buffer[i], data);
@@ -289,6 +248,12 @@ void VEBusComponent::receive_() {
         if (type != FrameType::SYNC)
           this->queue_raw_(this->parser_.raw(), this->parser_.length(), false);
       }
+      // Then what is already buffered, without waiting
+      size_t available = 0;
+      count = 0;
+      if (uart_get_buffered_data_len(this->uart_num_, &available) == ESP_OK && available > 0) {
+        count = uart_read_bytes(this->uart_num_, buffer, available < sizeof(buffer) ? available : sizeof(buffer), 0);
+      }
     }
 
     if (slot) {
@@ -311,6 +276,19 @@ void VEBusComponent::receive_() {
         this->send_((++frame_nr) & 0x7F);
     }
   }
+  this->task_stopped_ = true;
+  vTaskDelete(nullptr);
+}
+
+void VEBusComponent::on_shutdown() {
+  this->tx_enabled_ = false;
+  if (this->task_ == nullptr)
+    return;
+  // The task must be out of the driver before the uart component deletes it
+  this->stop_task_ = true;
+  for (int i = 0; i < 20 && !this->task_stopped_; i++)
+    vTaskDelay(pdMS_TO_TICKS(5));
+  this->task_ = nullptr;
 }
 
 // ---------------------------------------------------------------------------
@@ -662,15 +640,15 @@ void VEBusComponent::dump_config() {
   ESP_LOGCONFIG(TAG,
                 "VE.Bus:\n"
                 "  Listen only: %s\n"
-                "  UART: %d, %d baud\n"
-                "  RX pin: %d, TX pin: %d\n"
-                "  Flow control pin: %d, /SHDN pin: %d, power pin: %d\n"
+                "  UART: %d\n"
+                "  TX pin: %d, flow control pin: %d\n"
+                "  /SHDN pin: %d, power pin: %d\n"
                 "  TX delay after sync: %u us\n"
                 "  ESS setpoint timeout: %u ms\n"
                 "  Raw frame log: %s\n"
                 "  Invert DC current: %s",
-                YESNO(this->listen_only_), static_cast<int>(this->uart_num_), BAUD_RATE, this->rx_pin_, this->tx_pin_,
-                this->flow_control_pin_, this->shutdown_pin_, this->power_pin_,
+                YESNO(this->listen_only_), static_cast<int>(this->uart_num_), this->tx_pin_, this->flow_control_pin_,
+                this->shutdown_pin_, this->power_pin_,
                 static_cast<unsigned>(this->tx_delay_us_), static_cast<unsigned>(this->ess_timeout_ms_),
                 YESNO(this->log_raw_frames_), YESNO(this->invert_dc_current_));
   LOG_UPDATE_INTERVAL(this);

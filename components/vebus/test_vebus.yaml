@@ -29,12 +29,18 @@ wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
 
-# Isolated RS485 transceiver, see README. The hub owns the UART: no "uart:" block.
-vebus:
-  id: vebus_hub
+# Isolated RS485 transceiver, see README. This uart is reserved for vebus.
+uart:
+  id: vebus_uart
   tx_pin: GPIO22             # DI
   rx_pin: GPIO21             # RO
   flow_control_pin: GPIO17   # DE + /RE
+  baud_rate: 256000
+  rx_buffer_size: 2048
+
+vebus:
+  id: vebus_hub
+  uart_id: vebus_uart
   # true: strictly listen-only. Validate reception first, then set to false.
   listen_only: true
   log_raw_frames: false      # hex dump of frames (sync frames excluded)

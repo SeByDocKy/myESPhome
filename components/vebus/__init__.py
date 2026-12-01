@@ -6,6 +6,10 @@ only supports access through an MK3 interface or a GX device.
 By default (listen_only: true) it only decodes the frames the inverter broadcasts.
 With listen_only: false it also reads values and sends commands.
 
+The port is described by a regular "uart:" block, but the hub drives it from its own
+task with the ESP-IDF driver, because the ESPHome loop is too slow for the transmit
+slot. The bus is therefore reserved for this component.
+
 Protocol references (no code copied):
   https://github.com/pv-baxi/esp32ess
   https://github.com/mkrasselt1/ve.bus-library
@@ -14,19 +18,31 @@ Protocol references (no code copied):
 
 from esphome import pins
 import esphome.codegen as cg
+from esphome.components import uart
 from esphome.components.esp32 import include_builtin_idf_component
 import esphome.config_validation as cv
-from esphome.const import CONF_ID, CONF_RX_PIN, CONF_TX_PIN
+from esphome.const import (
+    CONF_ID,
+    CONF_INVERTED,
+    CONF_NUMBER,
+    CONF_RX_BUFFER_SIZE,
+    CONF_TX_PIN,
+)
+from esphome.core import CORE
+import esphome.final_validate as fv
 
 CODEOWNERS = ["@SeByDocKy"]
-DEPENDENCIES = ["esp32"]
+DEPENDENCIES = ["esp32", "uart"]
 MULTI_CONF = False
 
 vebus_ns = cg.esphome_ns.namespace("vebus")
 VEBusComponent = vebus_ns.class_("VEBusComponent", cg.PollingComponent)
 
 CONF_VEBUS_ID = "vebus_id"
+CONF_UART_ID = "uart_id"
 CONF_FLOW_CONTROL_PIN = "flow_control_pin"
+CONF_DEBUG = "debug"
+MIN_RX_BUFFER_SIZE = 1024
 CONF_SHUTDOWN_PIN = "shutdown_pin"
 CONF_POWER_PIN = "power_pin"
 CONF_LISTEN_ONLY = "listen_only"
@@ -41,9 +57,7 @@ CONFIG_SCHEMA = cv.All(
     cv.Schema(
         {
             cv.GenerateID(): cv.declare_id(VEBusComponent),
-            cv.Required(CONF_TX_PIN): pins.internal_gpio_output_pin_number,
-            cv.Required(CONF_RX_PIN): pins.internal_gpio_input_pin_number,
-            cv.Optional(CONF_FLOW_CONTROL_PIN): pins.internal_gpio_output_pin_number,
+            cv.GenerateID(CONF_UART_ID): cv.use_id(uart.IDFUARTComponent),
             cv.Optional(CONF_SHUTDOWN_PIN): pins.internal_gpio_output_pin_number,
             cv.Optional(CONF_POWER_PIN): pins.internal_gpio_output_pin_number,
             cv.Optional(CONF_LISTEN_ONLY, default=True): cv.boolean,
@@ -63,6 +77,51 @@ CONFIG_SCHEMA = cv.All(
 )
 
 
+def _final_validate(config):
+    listen_only = config[CONF_LISTEN_ONLY]
+    uart.final_validate_device_schema(
+        "vebus",
+        baud_rate=256000,
+        require_rx=True,
+        require_tx=not listen_only,
+        data_bits=8,
+        parity="NONE",
+        stop_bits=1,
+    )(config)
+
+    full_config = fv.full_config.get()
+    uart_id = config[CONF_UART_ID]
+    bus = full_config.get_config_for_path(full_config.get_path_for_id(uart_id)[:-1])
+    if bus[CONF_RX_BUFFER_SIZE] < MIN_RX_BUFFER_SIZE:
+        raise cv.Invalid(
+            f"vebus needs rx_buffer_size of at least {MIN_RX_BUFFER_SIZE} on its uart"
+        )
+    if CONF_DEBUG in bus:
+        raise cv.Invalid(
+            "uart debug cannot be used on the vebus uart, use log_raw_frames instead"
+        )
+    for key in (CONF_TX_PIN, CONF_FLOW_CONTROL_PIN):
+        if key in bus and bus[key][CONF_INVERTED]:
+            raise cv.Invalid(f"vebus does not support an inverted {key}")
+    # The uart is driven from the vebus task: nothing else may use it
+    for domain, domain_config in full_config.items():
+        if domain != "vebus" and uart.subtree_references_uart(domain_config, str(uart_id)):
+            raise cv.Invalid(
+                f"The uart of vebus is also used by '{domain}': vebus needs it for itself"
+            )
+
+
+FINAL_VALIDATE_SCHEMA = _final_validate
+
+
+def _uart_pin(config, key):
+    """GPIO number of a pin of the uart used by this hub, None if not declared."""
+    for bus in CORE.config["uart"]:
+        if bus[CONF_ID].id == config[CONF_UART_ID].id and key in bus:
+            return bus[key][CONF_NUMBER]
+    return None
+
+
 async def to_code(config):
     include_builtin_idf_component("esp_driver_uart")
     include_builtin_idf_component("esp_driver_gpio")
@@ -71,10 +130,15 @@ async def to_code(config):
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
 
-    cg.add(var.set_tx_pin(config[CONF_TX_PIN]))
-    cg.add(var.set_rx_pin(config[CONF_RX_PIN]))
+    cg.add(var.set_uart(await cg.get_variable(config[CONF_UART_ID])))
+    # Listen-only: these pins are taken back from the UART and held at their idle level
     for key, setter in (
+        (CONF_TX_PIN, var.set_tx_pin),
         (CONF_FLOW_CONTROL_PIN, var.set_flow_control_pin),
+    ):
+        if (number := _uart_pin(config, key)) is not None:
+            cg.add(setter(number))
+    for key, setter in (
         (CONF_SHUTDOWN_PIN, var.set_shutdown_pin),
         (CONF_POWER_PIN, var.set_power_pin),
     ):

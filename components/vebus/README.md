@@ -15,7 +15,7 @@ Native ESPHome component (ESP32, ESP-IDF) for the Victron **VE.Bus** (MultiPlus 
 - Receives VE.Bus frames (RS485, 256000 baud, 8N1) and checks their checksum
 - Decodes the broadcast frames `0x41` (LEDs, AC input current limits, switch register) and `0x80`
   (DC current, temperature)
-- With `listen_only: true` (default) it never transmits: TX is not connected to the UART and is held
+- With `listen_only: true` (default) it never transmits: TX is disconnected from the UART and held
   high, `flow_control_pin` (DE) is held low
 - With `listen_only: false` it reads AC/DC values, device state and firmware version, and can change
   the mode, the AC input current limit, the charge state and the ESS setpoint
@@ -44,9 +44,9 @@ needs a separate isolated supply for the bus side).
 
 | Transceiver | ESP32 | Option |
 |-------------|-------|--------|
-| DI / TxD | GPIO22 | `tx_pin` |
-| RO / RxD | GPIO21 | `rx_pin` |
-| DE and /RE tied together | GPIO17 | `flow_control_pin` |
+| DI / TxD | GPIO22 | `uart:` `tx_pin` |
+| RO / RxD | GPIO21 | `uart:` `rx_pin` |
+| DE and /RE tied together | GPIO17 | `uart:` `flow_control_pin` |
 | VCC, GND (logic side) | 3V3, GND | |
 
 A, B and the isolated ground go to VE.Bus. Do not connect the logic ground to the bus ground.
@@ -57,6 +57,8 @@ A, B and the isolated ground go to VE.Bus. Do not connect the logic ground to th
   in `flow_control_pin`, or tie both to GND.
 - `listen_only: false`: yes, unless the transceiver switches direction by itself. The UART raises it
   only while a frame is sent.
+
+`flow_control_pin` is an option of the `uart:` block, which then runs in RS485 half duplex mode.
 
 When it is wired to the GPIO, add a 10 kohm pull-down on this line: the GPIO floats during boot.
 
@@ -87,10 +89,46 @@ Pin 2 carries about 12 V according to pv-baxi.
 
 See [test_vebus.yaml](test_vebus.yaml).
 
+```yaml
+uart:
+  id: vebus_uart
+  tx_pin: GPIO22
+  rx_pin: GPIO21
+  flow_control_pin: GPIO17
+  baud_rate: 256000
+  rx_buffer_size: 2048
+
+vebus:
+  uart_id: vebus_uart
+  listen_only: true
+```
+
+### The `uart:` block
+
+| Option | Requirement |
+|--------|-------------|
+| `rx_pin` | required |
+| `tx_pin` | required with `listen_only: false` |
+| `flow_control_pin` | DE and /RE, high only while sending |
+| `baud_rate` | `256000` |
+| `rx_buffer_size` | at least `1024`, `2048` recommended |
+| `data_bits`, `parity`, `stop_bits` | 8N1 (default) |
+| `debug` | not allowed, use `log_raw_frames` |
+
+**This uart is reserved for vebus.** The hub does not read it from the ESPHome loop, which is too slow
+for the transmit slot, but from its own task with the ESP-IDF driver. Do not use it from another
+component (refused by the configuration check) or from a lambda (not checked).
+
+The hub sets `rx_timeout` and `rx_full_threshold` itself: values given in `uart:` are overridden.
+
+With `listen_only: true`, TX and DE are taken back from the UART when the hub starts. They can stay
+declared in `uart:`.
+
+### The `vebus:` block
+
 | Option | Default | Description |
 |--------|---------|-------------|
-| `tx_pin`, `rx_pin` | required | RS485 data pins |
-| `flow_control_pin` | none | DE and /RE, high only while sending |
+| `uart_id` | the only uart | uart reserved for VE.Bus |
 | `shutdown_pin` | none | transceiver /SHDN if any, driven high once the UART is ready |
 | `power_pin` | none | transceiver supply enable, driven high |
 | `listen_only` | `true` | `true`: never transmit |
