@@ -103,27 +103,94 @@ See [test_vebus.yaml](test_vebus.yaml).
 
 ## Entities
 
-Available in listen-only mode:
+All entities are optional. The `TX` column tells whether the entity needs `listen_only: false`.
+Only the values of the configured entities are requested from the unit.
 
-| Platform | Keys |
-|----------|------|
-| `sensor` | `dc_current`, `temperature`, `ac_input_limit_min`, `ac_input_limit_max`, `ac_input_limit_actual`, `frames_received`, `checksum_errors` |
-| `binary_sensor` | `sync`, `mains_on`, `inverter_on`, `bulk`, `absorption`, `float`, `overload`, `low_battery`, `over_temperature` (a blinking LED is reported as on) |
-| `select` | `mode` (state only) |
+### `sensor`
 
-Need `listen_only: false`:
+| Key | Unit | TX | Description |
+|-----|------|----|-------------|
+| `dc_current` | A | no | DC current of the unit |
+| `temperature` | °C | no | temperature (see Known uncertainties) |
+| `ac_input_limit_min` | A | no | lowest accepted AC input current limit |
+| `ac_input_limit_max` | A | no | highest accepted AC input current limit |
+| `ac_input_limit_actual` | A | no | AC input current limit in use |
+| `frames_received` | | no | valid frames received (diagnostic) |
+| `checksum_errors` | | no | frames with a bad checksum (diagnostic) |
+| `response_timeouts` | | yes | requests left unanswered (diagnostic) |
+| `ac_input_voltage` | V | yes | AC input voltage |
+| `ac_input_current` | A | yes | AC input current |
+| `ac_input_frequency` | Hz | yes | AC input frequency |
+| `ac_input_power` | W | yes | AC input power |
+| `ac_output_voltage` | V | yes | AC output voltage |
+| `ac_output_current` | A | yes | AC output current |
+| `ac_output_frequency` | Hz | yes | AC output frequency |
+| `ac_output_power` | W | yes | AC output power |
+| `battery_voltage` | V | yes | battery voltage |
+| `battery_current` | A | yes | battery current |
+| `battery_power` | W | yes | battery voltage x battery current |
+| `battery_ripple_voltage` | V | yes | ripple voltage on the battery |
+| `state_of_charge` | % | yes | state of charge computed by the unit |
+| `inverter_power` | W | yes | power through the inverter/charger |
 
-| Platform | Keys |
-|----------|------|
-| `sensor` | `ac_input_voltage`, `ac_input_current`, `ac_input_frequency`, `ac_input_power`, `ac_output_voltage`, `ac_output_current`, `ac_output_frequency`, `ac_output_power`, `battery_voltage`, `battery_current`, `battery_power`, `battery_ripple_voltage`, `state_of_charge`, `inverter_power`, `response_timeouts` |
-| `binary_sensor` | `virtual_switch`, `ignore_ac_input`, `relay`, `ess_assistant` |
-| `text_sensor` | `device_state`, `firmware_version` |
-| `number` | `ess_setpoint` (W), `ac_input_current_limit` (A) |
-| `select` | `mode`: `on`, `charger_only`, `inverter_only`, `off` |
-| `switch` | `tx_enable`, `ess_disable_charge`, `ess_disable_feed_in` |
-| `button` | `force_absorption`, `force_float` |
+### `binary_sensor`
 
-Only the values of the configured entities are requested. Equalise is deliberately not exposed.
+A blinking LED is reported as on.
+
+| Key | TX | Description |
+|-----|----|-------------|
+| `sync` | no | VE.Bus sync frames are received |
+| `mains_on` | no | "mains on" LED |
+| `inverter_on` | no | "inverter on" LED |
+| `bulk` | no | "bulk" LED |
+| `absorption` | no | "absorption" LED |
+| `float` | no | "float" LED |
+| `overload` | no | "overload" LED |
+| `low_battery` | no | "low battery" LED |
+| `over_temperature` | no | "temperature" LED |
+| `virtual_switch` | yes | state of the virtual switch |
+| `ignore_ac_input` | yes | the unit ignores its AC input |
+| `relay` | yes | state of the programmable relay |
+| `ess_assistant` | yes | the ESS assistant was found in the unit |
+
+### `text_sensor`
+
+| Key | TX | Description |
+|-----|----|-------------|
+| `device_state` | yes | `down`, `startup`, `off`, `slave`, `invert_full`, `invert_half`, `invert_aes`, `power_assist`, `bypass`, `charge` (usually followed by `_init`, `_bulk`, `_absorption`, `_float`, `_storage`, `_repeated_absorption`, `_forced_absorption`, `_equalise` or `_bulk_stopped`) or `unknown` |
+| `firmware_version` | yes | firmware version of the unit |
+
+### `number`
+
+| Key | Unit | TX | Default range (step) | Description |
+|-----|------|----|----------------------|-------------|
+| `ess_setpoint` | W | yes | -1000 to 1000 (10) | ESS setpoint, needs the ESS assistant |
+| `ac_input_current_limit` | A | yes | 0 to 50 (0.1) | AC input current limit |
+
+The range is changed with `min_value`, `max_value` and `step`.
+
+### `select`
+
+| Key | TX | Options | Description |
+|-----|----|---------|-------------|
+| `mode` | to change it | `on`, `charger_only`, `inverter_only`, `off` | operating mode; its state is also read in listen-only mode |
+
+### `switch`
+
+| Key | TX | Description |
+|-----|----|-------------|
+| `tx_enable` | yes | allows transmission (master switch) |
+| `ess_disable_charge` | yes | forbids ESS charging, needs the ESS assistant |
+| `ess_disable_feed_in` | yes | forbids ESS feed-in, needs the ESS assistant |
+
+### `button`
+
+| Key | TX | Description |
+|-----|----|-------------|
+| `force_absorption` | yes | force the charger to absorption |
+| `force_float` | yes | force the charger to float |
+
+Equalise is deliberately not exposed.
 
 ### Signs
 
