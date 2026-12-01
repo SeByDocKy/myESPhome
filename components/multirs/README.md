@@ -24,14 +24,46 @@ multirs:
 
 ## Entities
 
-| Platform | Keys |
-|---|---|
-| `sensor` | `battery_voltage`, `battery_current`, `battery_power`, `battery_temperature` (PGN 127508); `ac_in_voltage`, `ac_in_current`, `ac_in_power`, `ac_in_apparent_power`, `ac_in_frequency`; `ac_out_voltage`, `ac_out_current`, `ac_out_power`, `ac_out_apparent_power`, `ac_out_frequency`; `pv_voltage`, `pv_power`; `energy_today`, `energy_yesterday`, `energy_total`; `internal_temperature` |
-| `text_sensor` | `state`, `error`, `firmware_version`, `model`, `serial_number` |
-| `binary_sensor` | `charging`, `inverting`, `fault`, `ac_in_connected`, `remote_control` |
-| `number` | `ac_in_current_limit` (registers 0x0214 / 0x0210, A) |
-| `switch` | `ups_function`, `generator_load_moderation`, `weak_ac_input` (register 0xD067) |
-| `select` | `mode` (register 0x0200: Charger only, Inverter only, On, Off, Eco) |
+35 entities: 20 sensors, 5 text sensors, 5 binary sensors, 1 number, 1 select, 3 switches. The writable ones need `write_enabled: true`.
+The scales of the register based sensors are assumptions (see below): correct them with a `multiply:` filter.
+
+| Platform | Key | Source | Unit / values | Writable |
+|----------|-----|--------|---------------|----------|
+| sensor | `battery_voltage` | PGN 127508 | V | no |
+| sensor | `battery_current` | PGN 127508 | A | no |
+| sensor | `battery_power` | computed (V × I) | W | no |
+| sensor | `battery_temperature` | PGN 127508 | °C | no |
+| sensor | `ac_in_voltage` | VREG `0x2230` (sn16, 0.01) | V | no |
+| sensor | `ac_in_current` | VREG `0x2231` (sn16, 0.1) | A | no |
+| sensor | `ac_in_power` | VREG `0x2234` (sn32, 1) | W | no |
+| sensor | `ac_in_apparent_power` | VREG `0x2235` (sn32, 1) | VA | no |
+| sensor | `ac_in_frequency` | VREG `0x2238` (un16, 0.01) | Hz | no |
+| sensor | `ac_out_voltage` | VREG `0x2200` (sn16, 0.01) | V | no |
+| sensor | `ac_out_current` | VREG `0x2201` (sn16, 0.1) | A | no |
+| sensor | `ac_out_power` | VREG `0x2204` (sn32, 1) | W | no |
+| sensor | `ac_out_apparent_power` | VREG `0x2205` (sn32, 1) | VA | no |
+| sensor | `ac_out_frequency` | VREG `0x2208` (un16, 0.01) | Hz | no |
+| sensor | `pv_voltage` | VREG `0xEDBB` (un16, 0.01) | V | no |
+| sensor | `pv_power` | VREG `0xEDBC` (un32, 0.01) | W | no |
+| sensor | `energy_today` | VREG `0xEDD3` (un32, 0.01) | kWh | no |
+| sensor | `energy_yesterday` | VREG `0xEDD1` (un32, 0.01) | kWh | no |
+| sensor | `energy_total` | VREG `0xEDDD` (un32, 0.01) | kWh | no |
+| sensor | `internal_temperature` | VREG `0xEDDB` (sn16, 0.01) | °C | no |
+| text_sensor | `state` | VREG `0x0201` | generic Victron device state | no |
+| text_sensor | `error` | VREG `0xEDDA` | charger error table (inverter specific codes: Unknown) | no |
+| text_sensor | `firmware_version` | VREG `0x0102` | read once | no |
+| text_sensor | `model` | VREG `0x010B` | read once | no |
+| text_sensor | `serial_number` | VREG `0x010A` | read once | no |
+| binary_sensor | `charging` | VREG `0x0201` in bulk / absorption / float / storage / equalize / ... | on / off | no |
+| binary_sensor | `inverting` | VREG `0x0201` = inverting | on / off | no |
+| binary_sensor | `fault` | VREG `0x0201` = fault | on / off | no |
+| binary_sensor | `ac_in_connected` | VREG `0x0204` (active input, 0xF0 = not connected) | on / off | no |
+| binary_sensor | `remote_control` | VREG `0x0202` bit 0 | on / off | no |
+| number | `ac_in_current_limit` | VREG `0x0214` write, `0x0210` shown (un16, 0.1 A) | A | **yes** |
+| select | `mode` | VREG `0x0200` (un8) | Charger only (1), Inverter only (2), On (3), Off (4), Eco (5) | **yes** |
+| switch | `ups_function` | VREG `0xD067` bits 0-1 | on / off | **yes** |
+| switch | `generator_load_moderation` | VREG `0xD067` bits 2-3 | on / off | **yes** |
+| switch | `weak_ac_input` | VREG `0xD067` bits 4-5 | on / off | **yes** |
 
 Where the registers and scales come from: `0x0200`, `0x0201`, `0x0202`, `0x0210`-`0x0214` are defined in Victron's public
 *VE.Can registers* document (v23). `0x2200` (sn16, 0.01 V), `0x2201` (sn16, 0.1 A) and `0x2205` (sn32, 1 VA) are defined in
@@ -40,15 +72,7 @@ is not confirmed. `0x2204`, `0x2208` and the AC input registers `0x2230`-`0x2238
 presence and scale are pure assumptions. Venus OS's VE.Can driver (`dbus-vecan`) is not open source, so there is no
 reference implementation to check against.
 
-Binary sensors (all from registers defined in the v23 document): `charging` (state `0x0201` = bulk, absorption, float,
-storage, equalize, repeated absorption or automatic equalize), `inverting` (state = inverting), `fault` (state = fault),
-`ac_in_connected` (`0x0204` active input: AC-IN1 / AC-IN2 = on, 0xF0 "not connected" = off) and `remote_control`
-(`0x0202` bit 0: the AC input limit is under remote control).
-
-Registers used (scale assumed in brackets): AC in 0x2230 V (0.01), 0x2231 A (0.1), 0x2234 W, 0x2235 VA, 0x2238 Hz (0.01);
-AC out 0x2200, 0x2201, 0x2204, 0x2205, 0x2208 with the same scales; PV 0xEDBB (0.01 V), 0xEDBC (0.01 W); yield 0xEDD3,
-0xEDD1, 0xEDDD (0.01 kWh); temperature 0xEDDB (0.01 degC); state 0x0201; error 0xEDDA; firmware 0x0102; model 0x010B;
-serial 0x010A. A register the device refuses (NACK) is no longer polled and its entity stays "unknown".
+A register the device refuses (NACK) is no longer polled and its entity stays "unknown".
 
 `state` and `error` use the generic Victron state / charger-error tables; error numbers specific to the inverter
 are shown as "Unknown".
@@ -104,3 +128,22 @@ With `write_enabled: true`:
   timeout (reported in Victron's `venus` issue tracker, #1651): they must be refreshed periodically, which does not fit
   the "occasional write" model of this component.
 - AC input 2 (`0x0220`-`0x0224`).
+
+## License
+
+MIT License
+
+Copyright (c) e-2-nomy
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without restriction, including without limitation the
+rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit
+persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the
+Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
+OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
