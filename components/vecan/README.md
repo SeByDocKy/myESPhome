@@ -196,6 +196,12 @@ handy when the instance numbers of the PGNs are not what you expect.
 
 `min_value` and `max_value` are **mandatory** on every `number`: they are the limits of *your* battery.
 
+**`select`** (1, writable)
+
+| Key | VREG | Options |
+|-----|------|---------|
+| `battery_type` | `0xEDF1` (un8) | the entries of the `types` map you give (`name: register value`); default only `"User defined": 255`. The predefined types are charger specific, see the charger manual. |
+
 **`switch`** (1, writable)
 
 | Key | VREG | Behaviour |
@@ -258,6 +264,8 @@ multirs:
 All entities are declared under the platform of the same name with `multirs_id: <id>`.
 
 **`sensor`** (20). The scales of the register based sensors are assumptions: correct them with a `multiply:` filter.
+Only `0x2200` / `0x2201` / `0x2205` have a Victron-documented definition (VE.Direct Phoenix Inverter HEX document, a different
+product family); the AC input registers and the other AC output ones are unconfirmed. Venus OS's VE.Can driver is not open source.
 
 | Key | Source | Assumed scale | Unit |
 |-----|--------|---------------|------|
@@ -302,14 +310,20 @@ A switch changes only its own field (read-modify-write) and is refused until the
 Community reports say Victron's own `vreg` tool refuses to write this register while a raw CAN frame is accepted: this
 component sends a raw VREG write, which is **unverified** on a real unit.
 
+**`number`** (1, writable, needs `write_enabled: true`)
+
+| Key | VREG | Unit | Behaviour |
+|-----|------|------|-----------|
+| `ac_in_current_limit` | `0x0214` (un16, 0.1 A), shows the active limit `0x0210` | A | Written after the "remote control used" handshake (`0x0202` bit 0), only inside the device's min..max (`0x0211` / `0x0212`), never 0. `min_value` / `max_value` are mandatory in YAML. |
+
 **`select`** (1, writable, needs `write_enabled: true`)
 
 | Key | VREG | Options |
 |-----|------|---------|
 | `mode` | `0x0200` (un8) | Charger only (1), Inverter only (2), On (3), Off (4), Eco (5); values are an assumption. "Off" really switches the device off. |
 
-Not covered: number entities (charge limits, AC input current limit: unknown scales, and the AC current limit needs the
-"remote control used" handshake) and binary sensors (the switches already show the state).
+Not covered: number entities for the charge limits (unknown scales), the ESS power limits `0xD09F` / `0xD0A0` (60 s timeout,
+need periodic refresh), AC input 2 and binary sensors (the switches already show the state).
 
 ### Verifying your Multi RS
 
@@ -332,7 +346,7 @@ Settings live in the **non-volatile memory** of the devices and are meant for oc
 continuous regulation. A wrong battery voltage can damage a battery. Both device components apply these rules:
 
 - Writing needs a transmitting hub: it is refused in `listen_only` and while the address claim is running.
-- `multirs` never writes unless `write_enabled: true`; `smartsolar` writes only through the `number` / `switch` you declare.
+- `multirs` never writes unless `write_enabled: true`; its AC input current limit is only written inside the range the device reports, after the `0x0202` handshake; `smartsolar` writes only through the `number` / `switch` you declare.
 - A value equal to the one the device already reports is never written.
 - A register is written at most once every **10 s** (`smartsolar` also debounces number changes for 1.5 s, so dragging a
   slider results in one write).

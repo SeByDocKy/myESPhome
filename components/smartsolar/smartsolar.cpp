@@ -18,6 +18,9 @@
 #ifdef USE_SWITCH
 #include "switch/smartsolar_switch.h"
 #endif
+#ifdef USE_SELECT
+#include "select/smartsolar_select.h"
+#endif
 
 #include <cinttypes>
 #include <cmath>
@@ -56,6 +59,7 @@ static const uint16_t REG_BATTERY_TEMPERATURE = 0xEDEC;
 
 static const uint16_t REG_DEVICE_MODE = 0x0200;
 static const uint16_t REG_EQUALIZATION_VOLTAGE = 0xEDF4;
+static const uint16_t REG_BATTERY_TYPE = 0xEDF1;  // un8, 255 = user defined, other values are charger specific
 
 static const uint32_t SILENCE_WARNING_MS = 30000;
 
@@ -175,6 +179,13 @@ void SmartSolar::register_number(SmartSolarNumber *number) {
 }
 #endif
 
+#ifdef USE_SELECT
+void SmartSolar::register_select(SmartSolarSelect *select) {
+  this->selects_.push_back(select);
+  this->poll_regs_.insert(REG_BATTERY_TYPE);
+}
+#endif
+
 #ifdef USE_SWITCH
 void SmartSolar::register_switch(SmartSolarSwitch *sw) {
   this->switches_.push_back(sw);
@@ -243,6 +254,9 @@ void SmartSolar::dump_config() {
 #endif
 #ifdef USE_SWITCH
   ESP_LOGCONFIG(TAG, "  Writable switches: %u", static_cast<unsigned>(this->switches_.size()));
+#endif
+#ifdef USE_SELECT
+  ESP_LOGCONFIG(TAG, "  Writable selects: %u", static_cast<unsigned>(this->selects_.size()));
 #endif
   ESP_LOGCONFIG(TAG, "  Battery instance: %u, PV instance: %u", this->battery_instance_, this->pv_instance_);
   LOG_UPDATE_INTERVAL(this);
@@ -323,6 +337,14 @@ void SmartSolar::publish_register_(uint16_t reg, uint32_t raw) {
     for (auto *s : this->switches_) {
       if (s->get_kind() == SWITCH_CHARGER)
         s->publish_state(raw != MODE_OFF);
+    }
+  }
+#endif
+#ifdef USE_SELECT
+  if (reg == REG_BATTERY_TYPE) {
+    for (auto *s : this->selects_) {
+      if (!s->publish_value(raw))
+        ESP_LOGW(TAG, "The charger reports battery type %u, which is not in the `types` of the select", static_cast<unsigned>(raw));
     }
   }
 #endif
@@ -433,6 +455,30 @@ void SmartSolar::write_switch(uint8_t kind, bool state) {
 
 #endif
 
+#ifdef USE_SELECT
+void SmartSolar::write_select(uint8_t kind, size_t index) {
+  if (kind != SELECT_BATTERY_TYPE)
+    return;
+  uint32_t raw = 0;
+  bool ok = false;
+  for (auto *s : this->selects_) {
+    if (s->get_kind() == kind && s->value_at(index, raw)) {
+      ok = true;
+      break;
+    }
+  }
+  if (!ok) {
+    ESP_LOGE(TAG, "Invalid battery type index %u", static_cast<unsigned>(index));
+    return;
+  }
+  if (!this->queue_write_(REG_BATTERY_TYPE, raw, 0)) {
+    uint32_t known;
+    if (this->known_raw_(REG_BATTERY_TYPE, known))
+      this->publish_register_(REG_BATTERY_TYPE, known);
+  }
+}
+#endif
+
 void SmartSolar::loop() {
   if (this->pending_.empty())
     return;
@@ -503,6 +549,12 @@ void SmartSolar::on_register_value_(uint16_t reg, uint32_t raw) {
     ESP_LOGI(TAG, "Register 0x%04X confirmed by the charger: 0x%" PRIX32, reg, raw);
     this->publish_register_(reg, raw);
     this->drop_pending_(reg);
+    if (reg == REG_BATTERY_TYPE) {  // a predefined type changes the charge settings: read them again now
+      this->request_(REG_ABSORPTION_VOLTAGE);
+      this->request_(REG_FLOAT_VOLTAGE);
+      this->request_(REG_EQUALIZATION_VOLTAGE);
+      this->request_(REG_MAX_CHARGE_CURRENT);
+    }
     return;
   }
   // different value: it may be an answer to a poll sent before the write, so only note it, the verdict is given
@@ -669,6 +721,10 @@ void SmartSolar::on_vreg(uint16_t reg, const uint8_t *data, uint16_t len) {
         uint16_t raw = vecan::rd_u16(data);
         this->publish_sensor_(SENSOR_BATTERY_TEMPERATURE_REG, raw == 0xFFFF ? NAN : raw * 0.01f - 273.15f);
       }
+      break;
+    case REG_BATTERY_TYPE:  // un8 (writable)
+      if (len >= 1)
+        this->on_register_value_(reg, data[0]);
       break;
     case REG_DEVICE_MODE:  // un8 (writable): 4 = off
       if (len >= 1)

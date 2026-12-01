@@ -53,6 +53,10 @@ enum SwitchKind : uint8_t {
   SWITCH_WEAK_AC_INPUT = 2,             // register 0xD067, bits 4-5
 };
 
+enum NumberKind : uint8_t {
+  NUMBER_AC_IN_CURRENT_LIMIT = 0,  // registers 0x0210 (active) / 0x0214 (remote), units of 0.1 A
+};
+
 enum SelectKind : uint8_t {
   SELECT_MODE = 0,  // register 0x0200
 };
@@ -62,6 +66,9 @@ class MultiRSSensor;
 #endif
 #ifdef USE_TEXT_SENSOR
 class MultiRSTextSensor;
+#endif
+#ifdef USE_NUMBER
+class MultiRSNumber;
 #endif
 #ifdef USE_SWITCH
 class MultiRSSwitch;
@@ -91,6 +98,11 @@ class MultiRS : public PollingComponent, public vecan::VeCanDevice {
 #endif
 #ifdef USE_TEXT_SENSOR
   void register_text_sensor(MultiRSTextSensor *sensor);
+#endif
+#ifdef USE_NUMBER
+  void register_number(MultiRSNumber *number);
+  /// Request a new AC input current limit (A). The entity only changes once the device has confirmed it.
+  void write_number(uint8_t kind, float value);
 #endif
 #ifdef USE_SWITCH
   void register_switch(MultiRSSwitch *sw);
@@ -123,6 +135,8 @@ class MultiRS : public PollingComponent, public vecan::VeCanDevice {
   //  * a value equal to the one the device already reports is never written
   //  * writes of one register are spaced by at least 10 s
   //  * the 0xD067 switches are read-modify-write: refused until the register has been read once
+  //  * the AC input current limit is only written inside the device's min..max (read from the device) and after the
+  //    "remote control used" handshake (0x0202) has been confirmed
   //  * the device must confirm (broadcast of the new value); otherwise the register is read back and the entity
   //    returns to the value the device really has
   enum class WriteState : uint8_t { SENT, VERIFY };
@@ -141,6 +155,7 @@ class MultiRS : public PollingComponent, public vecan::VeCanDevice {
   void on_register_value_(uint16_t reg, uint32_t raw);
   bool known_raw_(uint16_t reg, uint32_t &raw) const;
   void republish_known_(uint16_t reg);
+  void note_remote_control_(uint32_t raw);
 
   vecan::VeCanHub *parent_{nullptr};
   uint8_t battery_instance_{0};
@@ -157,6 +172,13 @@ class MultiRS : public PollingComponent, public vecan::VeCanDevice {
   std::vector<PendingWrite> pending_;
   std::set<uint16_t> unsupported_;
 
+  // "Remote control used" handshake (register 0x0202, bit 0 = AC input 1 current limit), see README
+  uint32_t remote_ctrl_{0};
+  bool remote_known_{false};
+  bool remote_asserted_{false};         // we wrote bit 0 ourselves: keep it set
+  bool limit_after_handshake_{false};   // a limit is waiting for the handshake to be confirmed
+  uint32_t limit_after_handshake_raw_{0};
+
   uint32_t boot_ms_{0};
   bool seen_traffic_{false};
   bool warned_silent_{false};
@@ -167,6 +189,9 @@ class MultiRS : public PollingComponent, public vecan::VeCanDevice {
 #endif
 #ifdef USE_TEXT_SENSOR
   std::vector<MultiRSTextSensor *> text_sensors_;
+#endif
+#ifdef USE_NUMBER
+  std::vector<MultiRSNumber *> numbers_;
 #endif
 #ifdef USE_SWITCH
   std::vector<MultiRSSwitch *> switches_;

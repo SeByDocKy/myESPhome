@@ -8,6 +8,9 @@
 #ifdef USE_TEXT_SENSOR
 #include "text_sensor/multirs_text_sensor.h"
 #endif
+#ifdef USE_NUMBER
+#include "number/multirs_number.h"
+#endif
 #ifdef USE_SWITCH
 #include "switch/multirs_switch.h"
 #endif
@@ -30,6 +33,13 @@ static const uint16_t REG_MODEL = 0x010B;
 static const uint16_t REG_DEVICE_MODE = 0x0200;
 static const uint16_t REG_DEVICE_STATE = 0x0201;
 static const uint16_t REG_ERROR = 0xEDDA;
+// AC input 1 current limit and the "remote control used" handshake ("VE.Can registers" v23, Dynamic Charger Control)
+static const uint16_t REG_REMOTE_USED = 0x0202;      // un32, bit 0 = AC IN1 current limit
+static const uint16_t REG_AC_IN1_LIMIT = 0x0210;     // un16, 0.1 A, active limit (read only)
+static const uint16_t REG_AC_IN1_LIMIT_MIN = 0x0211; // un16, 0.1 A
+static const uint16_t REG_AC_IN1_LIMIT_MAX = 0x0212; // un16, 0.1 A
+static const uint16_t REG_AC_IN1_LIMIT_REMOTE = 0x0214;  // un16, 0.1 A, read / write
+static const uint32_t REMOTE_BIT_AC_IN1_LIMIT = 1u;
 // Multi RS: AC input 1 control behaviour, 2-bit fields: 0 n/a, 1 yes, 2 no
 static const uint16_t REG_AC_IN1_BEHAVIOUR = 0xD067;
 
@@ -183,6 +193,16 @@ void MultiRS::register_text_sensor(MultiRSTextSensor *sensor) {
 }
 #endif
 
+#ifdef USE_NUMBER
+void MultiRS::register_number(MultiRSNumber *number) {
+  this->numbers_.push_back(number);
+  this->poll_regs_.insert(REG_AC_IN1_LIMIT);
+  this->poll_regs_.insert(REG_AC_IN1_LIMIT_MIN);
+  this->poll_regs_.insert(REG_AC_IN1_LIMIT_MAX);
+  this->poll_regs_.insert(REG_REMOTE_USED);
+}
+#endif
+
 #ifdef USE_SWITCH
 void MultiRS::register_switch(MultiRSSwitch *sw) {
   this->switches_.push_back(sw);
@@ -238,6 +258,9 @@ void MultiRS::dump_config() {
   ESP_LOGCONFIG(TAG, "VE.Can Multi RS Solar (experimental):");
   ESP_LOGCONFIG(TAG, "  Device address: 0x%02X", this->get_address());
   ESP_LOGCONFIG(TAG, "  Battery instance: %u", this->battery_instance_);
+#ifdef USE_NUMBER
+  ESP_LOGCONFIG(TAG, "  Writable numbers: %u", static_cast<unsigned>(this->numbers_.size()));
+#endif
   ESP_LOGCONFIG(TAG, "  Writes enabled: %s", YESNO(this->write_enabled_));
   ESP_LOGCONFIG(TAG, "  Log unknown registers: %s", YESNO(this->log_unknown_));
   for (uint16_t p : this->scan_pages_)
@@ -318,6 +341,12 @@ void MultiRS::republish_known_(uint16_t reg) {
 }
 
 void MultiRS::publish_register_(uint16_t reg, uint32_t raw) {
+#ifdef USE_NUMBER
+  if ((reg == REG_AC_IN1_LIMIT || reg == REG_AC_IN1_LIMIT_REMOTE) && raw != 0xFFFF) {  // 0xFFFF = not available
+    for (auto *n : this->numbers_)
+      n->publish_state(raw * 0.1f);
+  }
+#endif
 #ifdef USE_SWITCH
   if (reg == REG_AC_IN1_BEHAVIOUR) {
     for (auto *s : this->switches_) {
@@ -383,6 +412,46 @@ bool MultiRS::queue_write_(uint16_t reg, uint32_t raw) {
   this->pending_.push_back({reg, raw, WriteState::SENT, now + WRITE_CONFIRM_MS, false, 0});
   return true;
 }
+
+#ifdef USE_NUMBER
+void MultiRS::write_number(uint8_t kind, float value) {
+  if (kind != NUMBER_AC_IN_CURRENT_LIMIT || std::isnan(value))
+    return;
+  uint32_t raw = static_cast<uint32_t>(std::lround(value * 10.0f));
+  uint32_t min_raw, max_raw;
+  if (!this->known_raw_(REG_AC_IN1_LIMIT_MIN, min_raw) || !this->known_raw_(REG_AC_IN1_LIMIT_MAX, max_raw) ||
+      min_raw == 0xFFFF || max_raw == 0xFFFF) {
+    ESP_LOGW(TAG, "The device's current limit range (0x0211 / 0x0212) is not known yet, refusing to write");
+    this->republish_known_(REG_AC_IN1_LIMIT);
+    return;
+  }
+  if (value < 0.0f || raw < min_raw || raw > max_raw) {  // 0 would mean "minimum current / bypass": never sent
+    ESP_LOGE(TAG, "Refusing AC input current limit %.1f A: the device accepts %.1f .. %.1f A", value, min_raw * 0.1f,
+             max_raw * 0.1f);
+    this->republish_known_(REG_AC_IN1_LIMIT);
+    return;
+  }
+  if (!this->remote_known_) {
+    ESP_LOGW(TAG, "Register 0x%04X has not been read yet, refusing to take remote control blindly", REG_REMOTE_USED);
+    this->republish_known_(REG_AC_IN1_LIMIT);
+    return;
+  }
+  if ((this->remote_ctrl_ & REMOTE_BIT_AC_IN1_LIMIT) == 0) {
+    // handshake first: tell the device that we control the AC IN1 limit; the limit follows once it is confirmed
+    this->limit_after_handshake_ = true;
+    this->limit_after_handshake_raw_ = raw;
+    if (this->queue_write_(REG_REMOTE_USED, this->remote_ctrl_ | REMOTE_BIT_AC_IN1_LIMIT)) {
+      this->remote_asserted_ = true;
+    } else {
+      this->limit_after_handshake_ = false;
+      this->republish_known_(REG_AC_IN1_LIMIT);
+    }
+    return;
+  }
+  if (!this->queue_write_(REG_AC_IN1_LIMIT_REMOTE, raw))
+    this->republish_known_(REG_AC_IN1_LIMIT);
+}
+#endif
 
 #ifdef USE_SWITCH
 void MultiRS::write_switch(uint8_t kind, bool state) {
@@ -459,6 +528,23 @@ void MultiRS::on_register_value_(uint16_t reg, uint32_t raw) {
   p->seen_raw = raw;
 }
 
+// Value of 0x0202 received. The register is volatile in some interfaces: when we took control and the bit is gone,
+// set it again. When a limit was waiting for the handshake, send it now.
+void MultiRS::note_remote_control_(uint32_t raw) {
+  this->remote_ctrl_ = raw;
+  this->remote_known_ = true;
+  bool have_bit = (raw & REMOTE_BIT_AC_IN1_LIMIT) != 0;
+  if (have_bit && this->limit_after_handshake_) {
+    this->limit_after_handshake_ = false;
+    if (!this->queue_write_(REG_AC_IN1_LIMIT_REMOTE, this->limit_after_handshake_raw_))
+      this->republish_known_(REG_AC_IN1_LIMIT);
+  } else if (!have_bit && this->remote_asserted_ && this->find_pending_(REG_REMOTE_USED) == nullptr &&
+             !this->limit_after_handshake_) {
+    ESP_LOGW(TAG, "The device dropped the remote control of the AC input limit, taking it again");
+    this->queue_write_(REG_REMOTE_USED, raw | REMOTE_BIT_AC_IN1_LIMIT);
+  }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Incoming data
 // ---------------------------------------------------------------------------------------------
@@ -523,6 +609,23 @@ void MultiRS::on_vreg(uint16_t reg, const uint8_t *data, uint16_t len) {
     case REG_DEVICE_MODE:  // un8
       if (len >= 1)
         this->on_register_value_(reg, data[0]);
+      break;
+    case REG_REMOTE_USED:  // un32 (writable)
+      if (len >= 4) {
+        uint32_t raw = vecan::rd_u32(data);
+        this->on_register_value_(reg, raw);
+        this->note_remote_control_(raw);
+      }
+      break;
+    case REG_AC_IN1_LIMIT:         // un16, 0.1 A, 0xFFFF = not available
+    case REG_AC_IN1_LIMIT_REMOTE:  // un16, 0.1 A, 0xFFFF = internal limit in use
+      if (len >= 2)
+        this->on_register_value_(reg, vecan::rd_u16(data));
+      break;
+    case REG_AC_IN1_LIMIT_MIN:
+    case REG_AC_IN1_LIMIT_MAX:
+      if (len >= 2)
+        this->known_values_[reg] = vecan::rd_u16(data);
       break;
     case REG_AC_IN1_BEHAVIOUR:  // un16, three 2-bit fields
       if (len >= 2)

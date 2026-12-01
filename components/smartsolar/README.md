@@ -39,6 +39,15 @@ binary_sensor:
     smartsolar_id: mppt1
     solar_activity: { name: "Daylight" }
 
+select:
+  - platform: smartsolar
+    smartsolar_id: mppt1
+    battery_type:
+      name: "Battery Type"
+      types:                 # option name: value of register 0xEDF1 (see below)
+        "User defined": 255
+        "AGM": 4
+
 number:
   - platform: smartsolar
     smartsolar_id: mppt1
@@ -86,6 +95,7 @@ the wiring and the bus termination (120 Ω at both ends).
 | binary_sensor | `relay`, `alarm`, `low_voltage`, `high_voltage`, `solar_activity` | PGN 127501 (status 1..5) | on / off |
 | number | `absorption_voltage`, `float_voltage`, `equalization_voltage`, `max_charge_current` | see "Writing settings" | V, V, V, A |
 | switch | `charger` | see "Writing settings" | on / off |
+| select | `battery_type` | VREG `0xEDF1`, see "Writing settings" | the entries of `types` |
 
 `input_*` and `output_*` come from registers that Victron defines for the HEX protocol; the docs say the charger
 normally broadcasts the live data as PGNs, so these registers may be absent on some models (they are then NACKed once and
@@ -104,6 +114,14 @@ logged once and not polled again; a value reported as "not available" is publish
 | number | `equalization_voltage` | `0xEDF4` (un16, 0.01 V) | same |
 | number | `max_charge_current` | `0xEDF0` (un16, 0.1 A) | `min_value`..`max_value` from YAML, and 0..100 A |
 | switch | `charger` | `0x0200` device mode (un8) | off = 4; on = the last non-off mode the charger reported (1 by default) |
+| select | `battery_type` | `0xEDF1` (un8) | only the values listed in `types` (default: `"User defined": 255`) |
+
+`battery_type`: Victron's register document only defines 255 = user defined; the predefined types are charger specific
+("refer to the charger manual"), so you list the ones of your charger yourself in `types`
+(`name: register value`). A value reported by the charger that is not in `types` is logged and leaves the entity
+unknown. Changing the type makes the charger load other charge settings: right after the confirmation the component
+reads absorption / float / equalisation / maximum current again. Changing it away from 255 locks the settings of
+the numbers above (the charger refuses their writes).
 
 These registers live in the **non-volatile memory** of the charger and are meant for occasional configuration, not
 for continuous regulation. A wrong battery voltage can damage a battery. The component therefore applies these rules:

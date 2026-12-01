@@ -69,6 +69,10 @@ enum SwitchKind : uint8_t {
   SWITCH_CHARGER = 0,  // device mode register: on / off
 };
 
+enum SelectKind : uint8_t {
+  SELECT_BATTERY_TYPE = 0,  // register 0xEDF1
+};
+
 #ifdef USE_SENSOR
 class SmartSolarSensor;
 #endif
@@ -83,6 +87,9 @@ class SmartSolarNumber;
 #endif
 #ifdef USE_SWITCH
 class SmartSolarSwitch;
+#endif
+#ifdef USE_SELECT
+class SmartSolarSelect;
 #endif
 
 /// One VE.Can MPPT solar charger (BlueSolar / SmartSolar MPPT 150/xx with VE.Can port).
@@ -114,6 +121,11 @@ class SmartSolar : public PollingComponent, public vecan::VeCanDevice {
 #ifdef USE_SWITCH
   void register_switch(SmartSolarSwitch *sw);
   void write_switch(uint8_t kind, bool state);
+#endif
+#ifdef USE_SELECT
+  void register_select(SmartSolarSelect *select);
+  /// Request the n-th entry of the select's `types`. The entity only changes once the charger has confirmed it.
+  void write_select(uint8_t kind, size_t index);
 #endif
 
   void setup() override;
@@ -194,6 +206,9 @@ class SmartSolar : public PollingComponent, public vecan::VeCanDevice {
 #endif
 #ifdef USE_SWITCH
   std::vector<SmartSolarSwitch *> switches_;
+#endif
+#ifdef USE_SELECT
+  std::vector<SmartSolarSelect *> selects_;
 #endif
 };
 
