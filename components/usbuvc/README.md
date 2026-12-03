@@ -22,8 +22,8 @@ Native ESPHome external component that streams MJPEG video from a USB UVC camera
 
 | Item | Detail |
 |---|---|
-| SoC | ESP32-S3 (USB FS, 12 Mbps) or ESP32-P4 (USB HS, 480 Mbps) |
-| Framework | `esp-idf` >= 5.0 (Arduino **not** supported) |
+| SoC | ESP32-S3 (USB FS, 12 Mbps), ESP32-S31 (USB HS, 480 Mbps) or ESP32-P4 (USB HS, 480 Mbps) |
+| Framework | `esp-idf` >= 5.3 (Arduino **not** supported) |
 | Camera | USB UVC class, MJPEG format |
 | Power | External 5 V supply for the camera (DevKitC cannot source enough current) |
 
@@ -48,16 +48,19 @@ Plug the camera directly into the **USB Type-A** port on the board. D±/VBUS are
 
 ```
 components/usbuvc/
-├── __init__.py          ← ESPHome schema + codegen
-├── usbuvc.h             ← C++ declarations
-├── usbuvc.cpp           ← C++ implementation
-├── idf_component.yml    ← IDF Component Manager dependency (espressif/usb_host_uvc)
+├── __init__.py            ← ESPHome schema + codegen
+├── usbuvc.h               ← C++ declarations
+├── usbuvc.cpp             ← C++ implementation
+├── idf_component.yml      ← IDF Component Manager dependency (espressif/usb_host_uvc >=2.6.1)
 ├── text_sensor/
-│   └── __init__.py      ← optional: format list text sensor platform
+│   └── __init__.py        ← optional: format list text sensor platform
 ├── select/
-│   └── __init__.py      ← optional: resolution select platform
-└── number/
-    └── __init__.py      ← optional: downsampling slider platform
+│   └── __init__.py        ← optional: resolution select platform
+├── number/
+│   └── __init__.py        ← optional: downsampling + UVC control number platform
+├── test_usbuvc_s3.yaml    ← full example — ESP32-S3  (FS, 640×480  @ 30 fps)
+├── test_usbuvc_s31.yaml   ← full example — ESP32-S31 (HS, 1280×720 @ 30 fps)
+└── test_usbuvc_p4.yaml    ← full example — ESP32-P4  (HS, 1920×1080 @ 30 fps)
 ```
 
 ---
@@ -172,56 +175,186 @@ psram:
 
 ---
 
-## Optional Sub-Platforms
+## Entities
 
-### `text_sensor` — Format List
+### Text sensors
 
-Publishes all MJPEG formats supported by the connected camera, sorted by resolution then fps, separated by newlines. Updated automatically at each connection.
+| Entity | Description |
+|---|---|
+| `text_sensor` platform | Lists all MJPEG formats advertised by the connected camera (resolution × fps), one per line, sorted by resolution then fps. Updated automatically at each (re)connection. |
 
 ```yaml
 text_sensor:
   - platform: usbuvc
-    name: "Camera formats"
     usbuvc_id: my_webcam
+    name: ${name}_formats_available
 ```
 
-Example published value:
+Example value:
 ```
 640x480@30fps
-800x600@30fps
 1280x720@30fps
-1280x960@30fps
 1920x1080@30fps
-2560x1440@30fps
 ```
 
 ---
 
-### `select` — Live Resolution Switching
+### Selects
 
-A select entity populated automatically with all available MJPEG formats at connection time. Selecting an option calls `uvc_host_stream_format_select()` without closing the stream.
+| Entity | Description |
+|---|---|
+| `select` platform | Populated automatically with all available MJPEG formats. Selecting a value calls `uvc_host_stream_format_select()` on the fly — no stream restart required. |
 
 ```yaml
 select:
   - platform: usbuvc
-    name: "Camera resolution"
     usbuvc_id: my_webcam
+    name: ${name}_camera_format
 ```
 
 ---
 
-### `number` — Downsampling Slider
+### Numbers
 
-Controls `downsampling_factor` at runtime. With `fps: 30` and factor `3`, HA receives 10 fps while the camera still captures at 30 fps. Single-frame snapshot requests always pass through regardless of the factor.
+All number entities use `type:` to select what they control. Bounds (min/max/step) are probed dynamically from the camera via `GET_MIN` / `GET_MAX` / `GET_RES` after the stream opens. If the camera does not advertise support for a control, the entity remains inactive — no USB error is generated.
+
+#### Downsampling (always available)
+
+| `type` | Description |
+|---|---|
+| `downsampling` *(default)* | Controls how many frames are forwarded to HA (1 = all frames, N = 1 frame out of N). Independent of the camera; works even with no camera connected. |
 
 ```yaml
 number:
   - platform: usbuvc
-    name: "Downsampling"
     usbuvc_id: my_webcam
+    type: downsampling       # optional — this is the default
+    name: ${name}_downsampling_factor
     min_value: 1
-    max_value: 5
+    max_value: 10
     step: 1
+```
+
+#### Processing Unit controls (image quality)
+
+These controls target the camera's **Processing Unit** (PU) — the image signal processor inside the camera.
+
+| `type` | UVC selector | Data | Description |
+|---|---|---|---|
+| `brightness` | `PU_BRIGHTNESS_CONTROL` (0x02) | 2 bytes signed | Image brightness |
+| `contrast` | `PU_CONTRAST_CONTROL` (0x03) | 2 bytes | Contrast |
+| `saturation` | `PU_SATURATION_CONTROL` (0x07) | 2 bytes | Colour saturation |
+| `sharpness` | `PU_SHARPNESS_CONTROL` (0x08) | 2 bytes | Edge sharpness |
+| `gain` | `PU_GAIN_CONTROL` (0x04) | 2 bytes | Analogue gain |
+| `gamma` | `PU_GAMMA_CONTROL` (0x09) | 2 bytes | Gamma correction curve |
+| `hue` | `PU_HUE_CONTROL` (0x06) | 2 bytes signed | Hue (colour rotation) |
+| `white_balance_temperature` | `PU_WHITE_BALANCE_TEMPERATURE_CONTROL` (0x0A) | 2 bytes | White balance in Kelvin |
+| `backlight_compensation` | `PU_BACKLIGHT_COMPENSATION_CONTROL` (0x01) | 2 bytes | Backlight compensation level |
+| `power_line_frequency` | `PU_POWER_LINE_FREQUENCY_CONTROL` (0x05) | 1 byte | Anti-flicker: 0 = disabled, 1 = 50 Hz, 2 = 60 Hz |
+
+```yaml
+number:
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: brightness
+    name: ${name}_brightness
+
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: contrast
+    name: ${name}_contrast
+
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: saturation
+    name: ${name}_saturation
+
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: sharpness
+    name: ${name}_sharpness
+
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: gain
+    name: ${name}_gain
+
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: gamma
+    name: ${name}_gamma
+
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: hue
+    name: ${name}_hue
+
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: white_balance_temperature
+    name: ${name}_white_balance_temperature
+
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: backlight_compensation
+    name: ${name}_backlight_compensation
+
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: power_line_frequency
+    name: ${name}_power_line_frequency
+```
+
+#### Camera Terminal controls (optics)
+
+These controls target the camera's **Camera Terminal** (CT) — the lens and sensor assembly.
+
+| `type` | UVC selector | Data | Description |
+|---|---|---|---|
+| `zoom` | `CT_ZOOM_ABSOLUTE_CONTROL` (0x0B) | 2 bytes | Optical/digital zoom level |
+| `focus` | `CT_FOCUS_ABSOLUTE_CONTROL` (0x06) | 2 bytes | Focus distance |
+| `exposure_time` | `CT_EXPOSURE_TIME_ABSOLUTE_CONTROL` (0x11) | 4 bytes | Exposure time in units of 0.0001 s |
+| `iris` | `CT_IRIS_ABSOLUTE_CONTROL` (0x09) | 2 bytes | Iris aperture (f-stop × 100) |
+| `pan` | `CT_PANTILT_ABSOLUTE_CONTROL — pan` (0x0D) | 4 bytes signed | Pan angle in arc-seconds |
+| `tilt` | `CT_PANTILT_ABSOLUTE_CONTROL — tilt` (0x0E) | 4 bytes signed | Tilt angle in arc-seconds |
+| `roll` | `CT_ROLL_ABSOLUTE_CONTROL` (0x10) | 2 bytes signed | Roll angle in degrees |
+
+```yaml
+number:
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: zoom
+    name: ${name}_zoom
+
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: focus
+    name: ${name}_focus
+
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: exposure_time
+    name: ${name}_exposure_time
+
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: iris
+    name: ${name}_iris
+
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: pan
+    name: ${name}_pan
+
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: tilt
+    name: ${name}_tilt
+
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: roll
+    name: ${name}_roll
 ```
 
 ---
