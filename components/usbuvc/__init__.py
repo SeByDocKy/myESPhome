@@ -216,7 +216,7 @@ async def to_code(config):
 
     add_idf_component(
        name="espressif/usb_host_uvc",
-       ref=">=2.5.2",
+       ref=">=2.6.1",
     )
 
     cg.add_platformio_option(
