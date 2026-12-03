@@ -1,0 +1,240 @@
+substitutions:
+  name: "usb-camera-s3"
+
+esphome:
+  name: ${name}
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: ESP32S3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+    version: recommended
+    sdkconfig_options:
+      CONFIG_ESP32S3_DEFAULT_CPU_FREQ_240: "y"
+      CONFIG_SPIRAM_MODE_OCT: "y"            # PSRAM octal (si PSRAM présente)
+
+psram:
+  mode: octo
+  speed: 80MHz
+
+logger:
+  hardware_uart: UART0
+  level: DEBUG
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "usb-camera-s3 Fallback"
+    password: "changeme"
+
+api:
+
+ota:
+  - platform: esphome
+
+external_components:
+  - source: "github://SeByDocKy/myESPhome@main"
+    components: [usbuvc]
+    refresh: 0s
+
+debug:
+  update_interval: 5s
+
+# ----------------------------------------------------------------
+# USB UVC camera — ESP32-S3 USB Full-Speed (12 Mbit/s)
+# Résolution max recommandée : 640×480 @ 30 fps (MJPEG)
+# ----------------------------------------------------------------
+
+usbuvc:
+  id: my_webcam
+  name: ${name}_webcam
+  vid: 0x1BCF           # Exemple : Sunplus webcam générique
+  pid: 0x0951           # à adapter à votre caméra
+  resolution: 640X480
+  fps: 30
+  frame_buffer_count: 4   # S3 : RAM limitée, réduire si OOM
+  urb_count: 4
+  urb_size: 16384
+  transfer_max_size: 2048
+  downsampling_factor: 1
+  start_streaming_at_init: false
+
+  on_stream_start:
+    - logger.log: "UVC stream started"
+  on_stream_stop:
+    - logger.log: "UVC stream stopped"
+
+# ----------------------------------------------------------------
+# Sensors système
+# ----------------------------------------------------------------
+
+sensor:
+  - platform: wifi_signal
+    name: ${name}_wifi_signal
+    update_interval: 30s
+
+  - platform: uptime
+    id: uptime_sec
+
+  - platform: debug
+    free:
+      name: ${name}_heap_free
+    loop_time:
+      name: ${name}_loop_time
+
+binary_sensor:
+  - platform: status
+    name: ${name}_esp_status
+
+button:
+  - platform: restart
+    name: ${name}_restart
+
+  - platform: template
+    name: ${name}_start_stream
+    on_press:
+      - usbuvc.start_stream: my_webcam
+
+  - platform: template
+    name: ${name}_stop_stream
+    on_press:
+      - usbuvc.stop_stream: my_webcam
+
+# ----------------------------------------------------------------
+# Sélection du format vidéo
+# ----------------------------------------------------------------
+
+select:
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    name: ${name}_camera_format
+
+# ----------------------------------------------------------------
+# Numbers : downsampling + contrôles UVC
+# Les bornes min/max/step sont sondées dynamiquement (GET_MIN/MAX/RES)
+# Si la caméra ne supporte pas un contrôle, l'entité reste inactive.
+# ----------------------------------------------------------------
+
+number:
+  # Downsampling côté ESP (toujours disponible, indépendant de la caméra)
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: downsampling
+    name: ${name}_downsampling_factor
+    min_value: 1
+    max_value: 10
+    step: 1
+
+  # --- Processing Unit ---
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: brightness
+    name: ${name}_brightness
+
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: contrast
+    name: ${name}_contrast
+
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: saturation
+    name: ${name}_saturation
+
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: sharpness
+    name: ${name}_sharpness
+
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: gain
+    name: ${name}_gain
+
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: gamma
+    name: ${name}_gamma
+
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: hue
+    name: ${name}_hue
+
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: white_balance_temperature
+    name: ${name}_white_balance_temperature
+
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: backlight_compensation
+    name: ${name}_backlight_compensation
+
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: power_line_frequency
+    name: ${name}_power_line_frequency
+
+  # --- Camera Terminal ---
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: zoom
+    name: ${name}_zoom
+
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: focus
+    name: ${name}_focus
+
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: exposure_time
+    name: ${name}_exposure_time
+
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: iris
+    name: ${name}_iris
+
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: pan
+    name: ${name}_pan
+
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: tilt
+    name: ${name}_tilt
+
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    type: roll
+    name: ${name}_roll
+
+# ----------------------------------------------------------------
+# Text sensors
+# ----------------------------------------------------------------
+
+text_sensor:
+  - platform: usbuvc
+    usbuvc_id: my_webcam
+    name: ${name}_formats_available
+    id: formats_available
+
+  - platform: template
+    name: ${name}_uptime
+    icon: mdi:clock-start
+    update_interval: 113s
+    lambda: |-
+      int s = (int) id(uptime_sec).state;
+      int d = s / 86400; s %= 86400;
+      int h = s / 3600;  s %= 3600;
+      int m = s / 60;    s %= 60;
+      if (d) return {(std::to_string(d)+"d "+std::to_string(h)+"h "+std::to_string(m)+"m "+std::to_string(s)+"s").c_str()};
+      if (h) return {(std::to_string(h)+"h "+std::to_string(m)+"m "+std::to_string(s)+"s").c_str()};
+      if (m) return {(std::to_string(m)+"m "+std::to_string(s)+"s").c_str()};
+      return {(std::to_string(s)+"s").c_str()};

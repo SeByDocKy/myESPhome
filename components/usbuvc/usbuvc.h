@@ -99,6 +99,60 @@ class UvcDownsamplingNumber : public number::Number, public Component {
   void control(float value) override;
   UsbUvcCamera *parent_{nullptr};
 };
+
+// ---------------------------------------------------------------------------
+// UvcCtrlNumber — slider générique pour un control UVC (Camera Terminal
+// ou Processing Unit).
+//
+// Workflow :
+//   1. YAML déclare le contrôle (type + sélecteur).
+//   2. Après uvc_host_stream_open(), UsbUvcCamera::init_uvc_ctrl_numbers_()
+//      appelle setup_from_stream() pour sonder GET_MIN/MAX/RES/DEF et
+//      publier la valeur courante.
+//   3. Chaque changement de valeur dans HA déclenche control() → SET_CUR.
+// ---------------------------------------------------------------------------
+
+/** Source d'un contrôle UVC (d'où vient l'unit_id). */
+enum class UvcCtrlSource : uint8_t {
+  CAMERA_TERMINAL  = 0,  ///< UVC_HOST_ITT_CAMERA
+  PROCESSING_UNIT  = 1,  ///< unit trouvé via uvc_host_stream_find_terminal(PROCESSING_UNIT)
+};
+
+class UvcCtrlNumber : public number::Number, public Component {
+ public:
+  /** Appelé par __init__.py via set_parent() + set_ctrl(). */
+  void set_parent(UsbUvcCamera *parent) { this->parent_ = parent; }
+  void set_ctrl(UvcCtrlSource source, uint8_t selector, uint8_t data_len, int32_t scale = 1) {
+    this->source_   = source;
+    this->selector_ = selector;
+    this->data_len_ = data_len;
+    this->scale_    = scale;
+  }
+
+  void setup() override {}  // rien ici — tout se passe dans setup_from_stream()
+
+  /**
+   * Appelé par UsbUvcCamera après l'ouverture du stream.
+   * Sonde GET_MIN/MAX/RES/DEF et publie la valeur courante GET_CUR.
+   * Retourne false si le contrôle n'est pas supporté par cette caméra.
+   */
+  bool setup_from_stream(uvc_host_stream_hdl_t stream_hdl);
+
+ protected:
+  void control(float value) override;
+
+  // Utilitaires internes
+  esp_err_t read_ctrl_(uvc_host_stream_hdl_t hdl, uvc_host_req_code_t req, int32_t &out);
+  esp_err_t write_ctrl_(uvc_host_stream_hdl_t hdl, int32_t value);
+  uint8_t   resolve_unit_id_(uvc_host_stream_hdl_t hdl);
+
+  UsbUvcCamera   *parent_{nullptr};
+  UvcCtrlSource   source_{UvcCtrlSource::CAMERA_TERMINAL};
+  uint8_t         selector_{0};
+  uint8_t         data_len_{2};   // 1, 2 ou 4 octets selon le contrôle
+  int32_t         scale_{1};      // diviseur : valeur affichée = raw / scale
+  uint8_t         unit_id_{0};    // résolu lors de setup_from_stream()
+};
 #endif  // USE_NUMBER
 
 // ---------------------------------------------------------------------------
@@ -193,8 +247,10 @@ class UsbUvcCamera : public camera::Camera {
   void set_downsampling_factor(uint8_t f)     { this->downsampling_factor_ = (f < 1) ? 1 : f; }
   void set_connect_timeout(uint32_t ms)        { this->connect_timeout_ms_ = (ms < 100) ? 100 : ms; }
   uint8_t get_downsampling_factor() const     { return this->downsampling_factor_; }
+  uvc_host_stream_hdl_t get_uvc_stream() const { return this->uvc_stream_; }
 #ifdef USE_NUMBER
   void set_downsampling_number(UvcDownsamplingNumber *n) { this->downsampling_number_ = n; if (n) n->set_parent(this); }
+  void register_uvc_ctrl_number(UvcCtrlNumber *n) { if (n) { n->set_parent(this); this->uvc_ctrl_numbers_.push_back(n); } }
 #endif
 
 #ifdef USE_TEXT_SENSOR
@@ -239,6 +295,7 @@ class UsbUvcCamera : public camera::Camera {
   uint8_t downsampling_counter_{0};
 #ifdef USE_NUMBER
   UvcDownsamplingNumber *downsampling_number_{nullptr};
+  std::vector<UvcCtrlNumber *> uvc_ctrl_numbers_;
 #endif
 
   // --- Runtime -------------------------------------------------------------
@@ -296,6 +353,7 @@ class UsbUvcCamera : public camera::Camera {
 
   void dispatch_new_image_(PendingFrame &pf);
   void publish_format_list_from_cache_();
+  void init_uvc_ctrl_numbers_(uvc_host_stream_hdl_t hdl);
   void fire_stream_start_triggers_();
   void fire_stream_stop_triggers_();
 

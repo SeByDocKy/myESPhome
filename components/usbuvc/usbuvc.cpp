@@ -179,6 +179,115 @@ void UvcDownsamplingNumber::control(float value) {
   }
   this->publish_state(static_cast<float>(factor));
 }
+
+// ===========================================================================
+// UvcCtrlNumber — contrôles UVC génériques (brightness, contrast, zoom…)
+// ===========================================================================
+
+uint8_t UvcCtrlNumber::resolve_unit_id_(uvc_host_stream_hdl_t hdl) {
+  uint8_t uid = 0;
+  uint16_t tt = (this->source_ == UvcCtrlSource::CAMERA_TERMINAL)
+                    ? UVC_HOST_ITT_CAMERA
+                    : 0x0500;  // UVC Processing Unit n'a pas de terminal type standard,
+                               // mais son unit_id est résolu différemment ci-dessous
+  if (this->source_ == UvcCtrlSource::PROCESSING_UNIT) {
+    // Le Processing Unit n'est pas un terminal : on le trouve via find_terminal
+    // avec le type OUTPUT_TERMINAL (0x0101) et en remontant la chaîne, mais
+    // l'API 2.6.x n'a pas de find_processing_unit() direct.
+    // On utilise find_terminal avec UVC_HOST_ITT_CAMERA puis on incrémente
+    // le unit_id de 1 (convention quasi-universelle : CT=1, PU=2 dans 99% des cams).
+    // Si la caméra est non-standard, le SET_CUR retournera NOT_SUPPORTED.
+    if (uvc_host_stream_find_terminal(hdl, UVC_HOST_ITT_CAMERA, &uid) == ESP_OK) {
+      uid++;  // PU suit toujours le CT dans la chaîne topologique UVC
+    } else {
+      uid = 2;  // fallback standard
+    }
+  } else {
+    uvc_host_stream_find_terminal(hdl, tt, &uid);
+  }
+  return uid;
+}
+
+esp_err_t UvcCtrlNumber::read_ctrl_(uvc_host_stream_hdl_t hdl, uvc_host_req_code_t req, int32_t &out) {
+  uint8_t buf[4] = {0};
+  esp_err_t e = uvc_host_stream_unit_ctrl(hdl, this->unit_id_, this->selector_, req,
+                                          buf, this->data_len_);
+  if (e != ESP_OK) return e;
+  switch (this->data_len_) {
+    case 1: out = static_cast<int8_t>(buf[0]); break;
+    case 2: out = static_cast<int16_t>(buf[0] | (buf[1] << 8)); break;
+    case 4: out = static_cast<int32_t>(buf[0] | (buf[1] << 8) | (buf[2] << 16) | (buf[3] << 24)); break;
+    default: out = 0;
+  }
+  return ESP_OK;
+}
+
+esp_err_t UvcCtrlNumber::write_ctrl_(uvc_host_stream_hdl_t hdl, int32_t value) {
+  uint8_t buf[4] = {0};
+  switch (this->data_len_) {
+    case 1: buf[0] = static_cast<uint8_t>(value); break;
+    case 2: buf[0] = value & 0xFF; buf[1] = (value >> 8) & 0xFF; break;
+    case 4:
+      buf[0] = value & 0xFF; buf[1] = (value >> 8) & 0xFF;
+      buf[2] = (value >> 16) & 0xFF; buf[3] = (value >> 24) & 0xFF;
+      break;
+  }
+  return uvc_host_stream_unit_ctrl(hdl, this->unit_id_, this->selector_,
+                                   UVC_HOST_REQ_SET_CUR, buf, this->data_len_);
+}
+
+bool UvcCtrlNumber::setup_from_stream(uvc_host_stream_hdl_t hdl) {
+  this->unit_id_ = resolve_unit_id_(hdl);
+  if (this->unit_id_ == 0) {
+    ESP_LOGW("usbuvc", "UvcCtrlNumber sel=0x%02X: unit_id introuvable", this->selector_);
+    return false;
+  }
+
+  // Vérifier si le contrôle est supporté
+  bool supported = false;
+  uint8_t ctrl_bit = this->selector_ - 1;  // bits bmControls indexés depuis 0
+  esp_err_t e = uvc_host_stream_unit_supports_control(hdl, this->unit_id_, ctrl_bit, &supported);
+  if (e != ESP_OK || !supported) {
+    ESP_LOGD("usbuvc", "UvcCtrlNumber sel=0x%02X: non supporté par cette caméra", this->selector_);
+    return false;
+  }
+
+  int32_t vmin = 0, vmax = 100, vres = 1, vcur = 0;
+  read_ctrl_(hdl, UVC_HOST_REQ_GET_MIN, vmin);
+  read_ctrl_(hdl, UVC_HOST_REQ_GET_MAX, vmax);
+  read_ctrl_(hdl, UVC_HOST_REQ_GET_RES, vres);
+  if (vres <= 0) vres = 1;
+  read_ctrl_(hdl, UVC_HOST_REQ_GET_CUR, vcur);
+
+  float fmin  = static_cast<float>(vmin) / this->scale_;
+  float fmax  = static_cast<float>(vmax) / this->scale_;
+  float fstep = static_cast<float>(vres) / this->scale_;
+  float fcur  = static_cast<float>(vcur) / this->scale_;
+
+  ESP_LOGI("usbuvc", "UvcCtrlNumber sel=0x%02X unit=%u: min=%.1f max=%.1f step=%.3f cur=%.1f",
+           this->selector_, this->unit_id_, fmin, fmax, fstep, fcur);
+
+  this->traits.set_min_value(fmin);
+  this->traits.set_max_value(fmax);
+  this->traits.set_step(fstep);
+  this->publish_state(fcur);
+  return true;
+}
+
+void UvcCtrlNumber::control(float value) {
+  if (this->parent_ == nullptr || this->unit_id_ == 0) return;
+  uvc_host_stream_hdl_t hdl = this->parent_->get_uvc_stream();
+  if (hdl == nullptr) return;
+
+  int32_t raw = static_cast<int32_t>(value * this->scale_);
+  esp_err_t e = write_ctrl_(hdl, raw);
+  if (e == ESP_OK) {
+    this->publish_state(value);
+  } else {
+    ESP_LOGW("usbuvc", "UvcCtrlNumber sel=0x%02X SET_CUR: %s", this->selector_, esp_err_to_name(e));
+  }
+}
+
 #endif  // USE_NUMBER
 
 // ===========================================================================
@@ -799,6 +908,22 @@ void UsbUvcCamera::usb_lib_task_(void * /*pv*/) {
   }
 }
 
+// ===========================================================================
+// UVC controls initialisation (après stream_open)
+// ===========================================================================
+
+void UsbUvcCamera::init_uvc_ctrl_numbers_(uvc_host_stream_hdl_t hdl) {
+#ifdef USE_NUMBER
+  if (this->uvc_ctrl_numbers_.empty()) return;
+  ESP_LOGI(TAG, "Sondage des contrôles UVC (%d entités)...", (int)this->uvc_ctrl_numbers_.size());
+  int ok = 0;
+  for (auto *n : this->uvc_ctrl_numbers_) {
+    if (n->setup_from_stream(hdl)) ok++;
+  }
+  ESP_LOGI(TAG, "Contrôles UVC : %d/%d supportés par la caméra", ok, (int)this->uvc_ctrl_numbers_.size());
+#endif
+}
+
 void UsbUvcCamera::uvc_connect_task_(void *pv) {
   auto *self = static_cast<UsbUvcCamera *>(pv);
 
@@ -866,6 +991,9 @@ void UsbUvcCamera::uvc_connect_task_(void *pv) {
 
     // Publish format list using the cache built in on_driver_event_
     self->publish_format_list_from_cache_();
+
+    // Probe UVC controls and initialise ctrl numbers (brightness, contrast…)
+    self->init_uvc_ctrl_numbers_(hdl);
 
     if (self->start_streaming_at_init_) {
       ESP_LOGI(TAG, "Camera UVC ouverte -- demarrage du stream (auto)");
