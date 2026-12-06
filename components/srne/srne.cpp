@@ -1,11 +1,23 @@
 #include "srne.h"
 
+#ifdef USE_API
+#include "esphome/components/api/api_pb2.h"
+#include "esphome/components/api/api_server.h"
+#endif
+
 #include <algorithm>
 #include <cmath>
 
 namespace esphome::srne {
 
 static const char *const TAG = "srne";
+
+// Debounce of the API resync, and minimum time between two of them
+static constexpr uint32_t RESYNC_DELAY_MS = 500;
+static constexpr uint32_t RESYNC_MIN_INTERVAL_MS = 5000;
+
+// Delay between setup() and the first poll of the controllers
+static constexpr uint32_t FIRST_POLL_DELAY_MS = 1000;
 
 // Delay between a write and the poll that reads the register back
 static constexpr uint32_t READ_BACK_DELAY_MS = 800;
@@ -38,6 +50,33 @@ int64_t SrneItem::decode_(const uint16_t *regs) const {
   if (this->vtype_ == SrneValueType::S_WORD)
     return static_cast<int16_t>(raw);
   return raw;
+}
+
+static constexpr uint8_t BOOT_READ_RETRIES = 3;
+
+bool SrneBootReader::start(ModbusController *controller) {
+  this->set_parent(controller->hub());
+  this->set_address(controller->device_address());
+  return this->read_holding_registers(REG_BATTERY_SETTING, 1);
+}
+
+void SrneBootReader::on_read_holding_registers(uint16_t start_address, std::span<const uint16_t> registers,
+                                               modbus::ResponseStatus status) {
+  if (!modbus::succeeded(status) || registers.empty()) {
+    ESP_LOGW(TAG, "Boot read of 0x%04X refused: the coefficient will come with the first poll", start_address);
+    return;
+  }
+  if (this->callback_)
+    this->callback_(registers[0]);
+}
+
+bool SrneBootReader::on_no_response(std::span<const uint8_t> request_pdu) {
+  if (this->retries_ < BOOT_READ_RETRIES) {
+    this->retries_++;
+    return true;
+  }
+  ESP_LOGW(TAG, "Boot read of the battery voltage setting: no answer, the coefficient will come with the first poll");
+  return false;
 }
 
 void SrneHub::setup() {
@@ -81,6 +120,19 @@ void SrneHub::setup() {
     });
     this->add_item(&this->load_mode_reader_, true);
   }
+
+  if (this->need_coefficient_) {
+    // Read the battery voltage setting right now: every voltage number then starts with the right limits
+    // No API resync for it: the API clients list the entities after setup(), with the right limits
+    this->boot_reader_.set_callback([this](uint16_t value) { this->on_battery_setting_(&value, false); });
+    ModbusController *source = this->slow_controller_ != nullptr ? this->slow_controller_ : this->controller_;
+    if (!this->boot_reader_.start(source))
+      ESP_LOGW(TAG, "Boot read of the battery voltage setting refused by the Modbus bus");
+  }
+
+  // First poll of both controllers right after the boot, without waiting for their update_interval (the slow one can
+  // be a minute): the controllers build their read ranges in their own setup(), which runs after this one
+  this->set_timeout("srne_first_poll", FIRST_POLL_DELAY_MS, [this]() { this->refresh(); });
 
   this->controller_->add_on_online_callback([this](int, int) { this->set_connected_(true); });
   this->controller_->add_on_offline_callback([this](int, int) { this->set_connected_(false); });
@@ -143,7 +195,7 @@ bool SrneHub::battery_recognized_voltage(uint8_t &value) const {
   return true;
 }
 
-void SrneHub::on_battery_setting_(const uint16_t *regs) {
+void SrneHub::on_battery_setting_(const uint16_t *regs, bool resync) {
   this->battery_setting_ = regs[0];
   this->battery_setting_known_ = true;
   const uint8_t system_voltage = regs[0] >> 8;
@@ -155,11 +207,48 @@ void SrneHub::on_battery_setting_(const uint16_t *regs) {
   const uint8_t coefficient = system_voltage / 12;
   if (this->coefficient_known_ && coefficient == this->coefficient_)
     return;
+  const bool changed = coefficient != this->coefficient_;
   this->coefficient_known_ = true;
   this->coefficient_ = coefficient;
   ESP_LOGD(TAG, "Battery coefficient: %u (%u V)", coefficient, system_voltage);
   for (SrneItem *item : this->listeners_)
     item->on_coefficient(coefficient);
+  // The limits of the numbers changed: Home Assistant only reads them when it lists the entities
+  if (changed && resync)
+    this->request_api_resync_();
+}
+
+void SrneHub::request_api_resync_() {
+#ifdef USE_API
+  // Same timeout name: a new request replaces the pending one (debounce)
+  this->set_timeout("srne_api_resync", RESYNC_DELAY_MS, [this]() { this->do_api_resync_(); });
+#endif
+}
+
+void SrneHub::do_api_resync_() {
+#ifdef USE_API
+  if (api::global_api_server == nullptr || !api::global_api_server->is_connected()) {
+    // No client: Home Assistant will list the entities, with the right limits, when it connects
+    return;
+  }
+  const uint32_t now = millis();
+  if (this->has_resynced_) {
+    const uint32_t elapsed = now - this->last_resync_ms_;
+    if (elapsed < RESYNC_MIN_INTERVAL_MS) {
+      // Too early: postponed to the end of the interval, never dropped
+      this->set_timeout("srne_api_resync", RESYNC_MIN_INTERVAL_MS - elapsed, [this]() { this->do_api_resync_(); });
+      return;
+    }
+  }
+  this->has_resynced_ = true;
+  this->last_resync_ms_ = now;
+  ESP_LOGD(TAG, "Battery coefficient changed: asking the API clients to reconnect to refresh the number limits");
+  for (const auto &conn : api::global_api_server->active_clients()) {
+    api::DisconnectRequest req;
+    if (!conn->send_message(req))
+      conn->on_fatal_error();  // TX buffer full: drop the socket, the client reconnects anyway
+  }
+#endif
 }
 
 bool SrneHub::write_register(uint16_t reg, uint16_t value) {

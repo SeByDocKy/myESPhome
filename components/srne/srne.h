@@ -112,6 +112,22 @@ class SrneWriter : public WriterEntity {
   using WriterEntity::write_single_register;
 };
 
+/** One-shot read of 0xE003 at boot, outside the polling of the controllers: the battery coefficient is known (and the
+ *  limits of the voltage numbers are right) before Home Assistant lists the entities, without waiting for the first
+ *  poll of the slow controller. */
+class SrneBootReader : public modbus::ModbusClientDevice {
+ public:
+  void set_callback(std::function<void(uint16_t)> &&callback) { this->callback_ = std::move(callback); }
+  bool start(ModbusController *controller);
+  void on_read_holding_registers(uint16_t start_address, std::span<const uint16_t> registers,
+                                 modbus::ResponseStatus status) override;
+  bool on_no_response(std::span<const uint8_t> request_pdu) override;
+
+ protected:
+  std::function<void(uint16_t)> callback_{};
+  uint8_t retries_{0};
+};
+
 /** SRNE MPPT solar charge controller (ML24xx / ML48xx family).
  *
  *  Sits on top of the ESPHome `modbus` bus and two `modbus_controller`s declared in the YAML: a fast one for the main
@@ -162,7 +178,11 @@ class SrneHub : public Component {
   bool battery_recognized_voltage(uint8_t &value) const;
 
  protected:
-  void on_battery_setting_(const uint16_t *regs);
+  void on_battery_setting_(const uint16_t *regs, bool resync = true);
+  /// Ask the connected API clients to reconnect, so that Home Assistant lists the entities again and picks up the new
+  /// min / max / step of the voltage numbers. Debounced and rate limited; does nothing without API client.
+  void request_api_resync_();
+  void do_api_resync_();
   void set_connected_(bool connected);
   void schedule_read_back_(uint16_t reg);
   ModbusController *controller_for_(uint16_t reg) const;
@@ -181,6 +201,7 @@ class SrneHub : public Component {
   SrneReader setting_reader_;        // 0xE003
   SrneReader voltage_reader_;        // 0xE005..0xE00E
   SrneReader load_mode_reader_;      // 0xE01D
+  SrneBootReader boot_reader_;       // 0xE003, read once at boot
   SrneWriter writer_;
   SrneWriter batch_writer_;
 
@@ -199,6 +220,9 @@ class SrneHub : public Component {
 
   bool connected_{false};
   bool connected_known_{false};
+
+  uint32_t last_resync_ms_{0};
+  bool has_resynced_{false};
 };
 
 }  // namespace esphome::srne

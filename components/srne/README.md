@@ -79,6 +79,16 @@ The polling period, the retries (`max_cmd_retries`) and the offline handling are
 | 0xE001-0xE014, 0xE01D | battery parameters, load working mode | slow |
 
 The controllers only read the registers of the configured entities (neighbouring ones are merged in one request).
+When the system voltage is changed afterwards (the `battery_voltage_setting` select, or the charger itself), the
+coefficient changes and so do the min / max / step of the voltage numbers. Home Assistant only reads them when it lists
+the entities, so the hub asks the API clients to reconnect (same mechanism as the `api_resync` component: debounced
+by 500 ms, at most one resync every 5 s, nothing when no client is connected). This needs the `api:` component and
+nothing else in the YAML.
+
+One second after the boot, both controllers are polled once at once (the slow one does not wait for its `update_interval`), so every entity has a state quickly.
+
+At boot, the hub reads the battery voltage setting (0xE003) at once, before the first poll: the limits of the voltage numbers are right from the first connection of Home Assistant.
+
 After a write, the controller of the register is polled again shortly after: the entity shows what the charger really
 holds (and goes back to the old value if it refused the write).
 
