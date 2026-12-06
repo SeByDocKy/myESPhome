@@ -1,0 +1,311 @@
+# SRNE MPPT solar charger (ML24xx / ML48xx) -- test configuration of the native `srne` component.
+# Wiring: RS485 transceiver (MAX485 / auto-direction module) between the ESP32 UART and the RJ11/RS485 port of the
+# charger. SRNE default: 9600 baud, 8N1, Modbus address 1.
+
+substitutions:
+  name: test_srne
+  my_hours: '23'
+  my_minute: '59'
+  my_second: '59'
+
+esphome:
+  name: ${name}
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+  level: DEBUG
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+api:
+
+time:
+  - platform: homeassistant
+    id: my_time
+
+external_components:
+  - source: github://SeByDocKy/myESPhome
+    components: [srne]
+    refresh: 0s
+
+uart:
+  id: uart_srne
+  tx_pin: GPIO17
+  rx_pin: GPIO16
+  baud_rate: 9600
+  stop_bits: 1
+
+modbus:
+  id: modbus_srne
+  uart_id: uart_srne
+  # flow_control_pin: GPIO4       # RS485 transceiver with a DE/RE pin
+
+# Fast controller: main measurements (PV, battery, load, charging mode, faults)
+modbus_controller:
+  - id: srne_fast
+    modbus_id: modbus_srne
+    address: 0x01
+    update_interval: 5s
+    max_cmd_retries: 1
+  # Slow controller: system information, battery parameters, statistics of the day and history
+  - id: srne_slow
+    modbus_id: modbus_srne
+    address: 0x01
+    update_interval: 60s
+    max_cmd_retries: 1
+
+srne:
+  id: srne_0
+  modbus_controller_id: srne_fast
+  slow_modbus_controller_id: srne_slow
+
+sensor:
+  - platform: srne
+    srne_id: srne_0
+    max_voltage_supported:
+      name: ${name}_max_voltage_supported
+    rated_charging_current:
+      name: ${name}_rated_charging_current
+    rated_discharging_current:
+      name: ${name}_rated_discharging_current
+    software_version:
+      name: ${name}_software_version
+    hardware_version:
+      name: ${name}_hardware_version
+    product_serial_number:
+      name: ${name}_product_serial_number
+    modbus_address:
+      name: ${name}_modbus_address
+    battery_soc:
+      name: ${name}_battery_soc
+    battery_voltage:
+      name: ${name}_battery_voltage
+    charging_current:
+      name: ${name}_charging_current
+    device_temperature:
+      name: ${name}_device_temperature
+    battery_temperature:
+      name: ${name}_battery_temperature
+    load_dc_voltage:
+      name: ${name}_load_dc_voltage
+    load_dc_current:
+      name: ${name}_load_dc_current
+    load_dc_power:
+      name: ${name}_load_dc_power
+    pv_voltage:
+      name: ${name}_pv_voltage
+    pv_current:
+      name: ${name}_pv_current
+    pv_power:
+      name: ${name}_pv_power
+      id: srne_pv_power
+    battery_minimum_voltage_today:
+      name: ${name}_battery_minimum_voltage_today
+    battery_maximum_voltage_today:
+      name: ${name}_battery_maximum_voltage_today
+    battery_maximum_charging_current_today:
+      name: ${name}_battery_maximum_charging_current_today
+    battery_maximum_discharging_current_today:
+      name: ${name}_battery_maximum_discharging_current_today
+    battery_maximum_charging_power_current_today:
+      name: ${name}_battery_maximum_charging_power_current_today
+    battery_maximum_discharging_power_current_today:
+      name: ${name}_battery_maximum_discharging_power_current_today
+    energy_generation_today:
+      name: ${name}_energy_generation_today
+    energy_consumption_today:
+      name: ${name}_energy_consumption_today
+    total_number_operating_day:
+      name: ${name}_total_number_operating_day
+    total_number_battery_overdischarge:
+      name: ${name}_total_number_battery_overdischarge
+    total_number_battery_fullcharge:
+      name: ${name}_total_number_battery_fullcharge
+    total_charging_ah_battery:
+      name: ${name}_total_charging_ah_battery
+    total_discharging_ah_battery:
+      name: ${name}_total_discharging_ah_battery
+    energy_generation_total:
+      name: ${name}_energy_generation_total
+    energy_consumption_total:
+      name: ${name}_energy_consumption_total
+    street_brightness_level:
+      name: ${name}_street_brightness_level
+    warnings_and_errors_hi:
+      name: ${name}_warnings_and_errors_hi
+    warnings_and_errors_low:
+      name: ${name}_warnings_and_errors_low
+    charging_current_limit:
+      name: ${name}_charging_current_limit
+    battery_capacity:
+      name: ${name}_battery_capacity
+    battery_voltage_setting:
+      name: ${name}_battery_voltage_setting
+    battery_voltage_recognized:
+      name: ${name}_battery_voltage_recognized
+    battery_type:
+      name: ${name}_battery_type
+    over_voltage_threshold:
+      name: ${name}_over_voltage_threshold
+    charging_voltage_limit:
+      name: ${name}_charging_voltage_limit
+    equalizing_charge_voltage:
+      name: ${name}_equalizing_charge_voltage
+    boost_voltage:
+      name: ${name}_boost_voltage
+    float_voltage:
+      name: ${name}_float_voltage
+    boost_charging_recovery_voltage:
+      name: ${name}_boost_charging_recovery_voltage
+    over_discharge_recovery_voltage:
+      name: ${name}_over_discharge_recovery_voltage
+    under_voltage_warning:
+      name: ${name}_under_voltage_warning
+    over_discharge_voltage:
+      name: ${name}_over_discharge_voltage
+    discharge_limit_voltage:
+      name: ${name}_discharge_limit_voltage
+    overdischarge_time_delay:
+      name: ${name}_overdischarge_time_delay
+    equalizing_charging_time:
+      name: ${name}_equalizing_charging_time
+    boost_charging_time:
+      name: ${name}_boost_charging_time
+    equalizing_charging_interval:
+      name: ${name}_equalizing_charging_interval
+    temperature_compensation_factor:
+      name: ${name}_temperature_compensation_factor
+    load_working_mode:
+      name: ${name}_load_working_mode
+    charging_power:
+      name: ${name}_charging_power
+      id: srne_charging_power
+    pv_battery_ratio:
+      name: ${name}_pv_battery_ratio
+    battery_coefficient:
+      name: ${name}_battery_coefficient
+
+  # Daily energies: the component publishes the powers, the integration stays in the YAML
+  - platform: total_daily_energy
+    id: srne_pv_energy_today
+    name: ${name}_pv_energy_today
+    power_id: srne_pv_power
+    unit_of_measurement: 'kWh'
+    state_class: total_increasing
+    device_class: energy
+    accuracy_decimals: 1
+    method: trapezoid
+    icon: mdi:counter
+    filters:
+      - multiply: 0.001
+
+  - platform: total_daily_energy
+    id: srne_battery_charging_energy_today
+    name: ${name}_battery_charging_energy_today
+    power_id: srne_charging_power
+    unit_of_measurement: 'kWh'
+    state_class: total_increasing
+    device_class: energy
+    accuracy_decimals: 1
+    method: trapezoid
+    icon: mdi:counter
+    filters:
+      - multiply: 0.001
+
+text_sensor:
+  - platform: srne
+    srne_id: srne_0
+    product_model:
+      name: ${name}_product_model
+    product_type:
+      name: ${name}_product_type
+    charging_mode:
+      name: ${name}_charging_mode
+    battery_type:
+      name: ${name}_battery_type
+    warnings_and_errors_hi:
+      name: ${name}_warnings_and_errors_hi
+    warnings_and_errors_low:
+      name: ${name}_warnings_and_errors_low
+
+binary_sensor:
+  - platform: srne
+    srne_id: srne_0
+    load_dc_charging_status:
+      name: ${name}_load_dc_charging_status
+    street_light_status:
+      name: ${name}_street_light_status
+    status:
+      name: ${name}_status
+
+switch:
+  - platform: srne
+    srne_id: srne_0
+    load_on_off_command:
+      name: ${name}_load_on_off_command
+    load_dc_on_off_command:
+      name: ${name}_load_dc_on_off_command
+
+select:
+  - platform: srne
+    srne_id: srne_0
+    battery_type:
+      name: ${name}_battery_type
+    battery_voltage_setting:
+      name: ${name}_battery_voltage_setting
+    load_charging_mode:
+      name: ${name}_load_charging_mode
+
+button:
+  - platform: srne
+    srne_id: srne_0
+    refresh:
+      name: ${name}_refresh
+    load_on:
+      name: ${name}_load_on
+    load_off:
+      name: ${name}_load_off
+
+number:
+  - platform: srne
+    srne_id: srne_0
+    overdischarge_time_delay:
+      name: ${name}_overdischarge_time_delay
+    equalizing_charging_time:
+      name: ${name}_equalizing_charging_time
+    boost_charging_time:
+      name: ${name}_boost_charging_time
+    equalizing_charging_interval:
+      name: ${name}_equalizing_charging_interval
+    temperature_compensation_coefficient:
+      name: ${name}_temperature_compensation_coefficient
+    charging_current_limit:
+      name: ${name}_charging_current_limit
+    battery_capacity:
+      name: ${name}_battery_capacity
+    over_voltage_threshold:
+      name: ${name}_over_voltage_threshold
+    charging_voltage_limit:
+      name: ${name}_charging_voltage_limit
+    equalizing_charge_voltage:
+      name: ${name}_equalizing_charge_voltage
+    boost_voltage:
+      name: ${name}_boost_voltage
+    float_voltage:
+      name: ${name}_float_voltage
+    boost_charging_recovery_voltage:
+      name: ${name}_boost_charging_recovery_voltage
+    over_discharge_recovery_voltage:
+      name: ${name}_over_discharge_recovery_voltage
+    under_voltage_warning:
+      name: ${name}_under_voltage_warning
+    over_discharge_voltage:
+      name: ${name}_over_discharge_voltage
+    discharge_limit_voltage:
+      name: ${name}_discharge_limit_voltage
