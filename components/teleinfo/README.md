@@ -265,7 +265,7 @@ the active power, in W, after settling:
 These are simulated loads with a constant cos φ per load; real appliances are noisier. The component was also
 built for the ESPHome `host` platform and fed with synthetic standard-mode frames through a pseudo-terminal.
 
-`tests/teleinfo/` also contains two complete configurations declaring every entity of each mode:
+The component root also contains two complete configurations declaring every entity of each mode:
 `test_teleinfo_standard.yaml` (standard) and `test_teleinfo_historical.yaml` (historical).
 
 ## License
