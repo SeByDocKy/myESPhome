@@ -1,0 +1,267 @@
+# Test configuration for the teleinfo component, standard mode.
+# Every entity of the mode is declared; remove the ones your meter does not send.
+
+substitutions:
+  name: linky
+
+esphome:
+  name: ${name}
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+
+external_components:
+  - source: github://SeByDocKy/myESPhome
+    components: [teleinfo]
+
+uart:
+  id: uart_linky
+  rx_pin: GPIO16
+  baud_rate: 9600
+  data_bits: 7
+  parity: EVEN
+  stop_bits: 1
+
+teleinfo:
+  id: linky_hub
+  uart_id: uart_linky
+  historical_mode: false
+  update_interval: 10s
+  power_estimation:
+    default_cosphi: 0.85
+    cosphi_samples: 12
+    cosphi_min_energy: 4
+    # subscribed_power: 6000   # VA, read from the TIC when omitted
+
+sensor:
+  # Estimators (published at every frame)
+  - platform: teleinfo
+    tag_name: cosphi
+    name: ${name}_cosphi
+  - platform: teleinfo
+    tag_name: active_power_cosphi
+    name: ${name}_active_power_cosphi
+  - platform: teleinfo
+    tag_name: active_power_edge
+    name: ${name}_active_power_edge
+
+  # Regular tags (published every update_interval)
+  - platform: teleinfo
+    tag_name: VTIC
+    name: ${name}_vtic
+  - platform: teleinfo
+    tag_name: NTARF
+    name: ${name}_ntarf
+  - platform: teleinfo
+    tag_name: NJOURF
+    name: ${name}_njourf
+  - platform: teleinfo
+    tag_name: NJOURF+1
+    name: ${name}_njourf_p1
+  - platform: teleinfo
+    tag_name: RELAIS
+    name: ${name}_relais
+  - platform: teleinfo
+    tag_name: EAST
+    name: ${name}_east
+  - platform: teleinfo
+    tag_name: EASF01
+    name: ${name}_easf01
+  - platform: teleinfo
+    tag_name: EASF02
+    name: ${name}_easf02
+  - platform: teleinfo
+    tag_name: EASF03
+    name: ${name}_easf03
+  - platform: teleinfo
+    tag_name: EASF04
+    name: ${name}_easf04
+  - platform: teleinfo
+    tag_name: EASF05
+    name: ${name}_easf05
+  - platform: teleinfo
+    tag_name: EASF06
+    name: ${name}_easf06
+  - platform: teleinfo
+    tag_name: EASF07
+    name: ${name}_easf07
+  - platform: teleinfo
+    tag_name: EASF08
+    name: ${name}_easf08
+  - platform: teleinfo
+    tag_name: EASF09
+    name: ${name}_easf09
+  - platform: teleinfo
+    tag_name: EASF10
+    name: ${name}_easf10
+  - platform: teleinfo
+    tag_name: EASD01
+    name: ${name}_easd01
+  - platform: teleinfo
+    tag_name: EASD02
+    name: ${name}_easd02
+  - platform: teleinfo
+    tag_name: EASD03
+    name: ${name}_easd03
+  - platform: teleinfo
+    tag_name: EASD04
+    name: ${name}_easd04
+  - platform: teleinfo
+    tag_name: EAIT
+    name: ${name}_eait
+  - platform: teleinfo
+    tag_name: ERQ1
+    name: ${name}_erq1
+  - platform: teleinfo
+    tag_name: ERQ2
+    name: ${name}_erq2
+  - platform: teleinfo
+    tag_name: ERQ3
+    name: ${name}_erq3
+  - platform: teleinfo
+    tag_name: ERQ4
+    name: ${name}_erq4
+  - platform: teleinfo
+    tag_name: IRMS1
+    name: ${name}_irms1
+  - platform: teleinfo
+    tag_name: IRMS2
+    name: ${name}_irms2
+  - platform: teleinfo
+    tag_name: IRMS3
+    name: ${name}_irms3
+  - platform: teleinfo
+    tag_name: URMS1
+    name: ${name}_urms1
+  - platform: teleinfo
+    tag_name: URMS2
+    name: ${name}_urms2
+  - platform: teleinfo
+    tag_name: URMS3
+    name: ${name}_urms3
+  - platform: teleinfo
+    tag_name: UMOY1
+    name: ${name}_umoy1
+  - platform: teleinfo
+    tag_name: UMOY2
+    name: ${name}_umoy2
+  - platform: teleinfo
+    tag_name: UMOY3
+    name: ${name}_umoy3
+  - platform: teleinfo
+    tag_name: PREF
+    name: ${name}_pref
+  - platform: teleinfo
+    tag_name: PCOUP
+    name: ${name}_pcoup
+  - platform: teleinfo
+    tag_name: SINSTS
+    name: ${name}_sinsts
+  - platform: teleinfo
+    tag_name: SINSTS1
+    name: ${name}_sinsts1
+  - platform: teleinfo
+    tag_name: SINSTS2
+    name: ${name}_sinsts2
+  - platform: teleinfo
+    tag_name: SINSTS3
+    name: ${name}_sinsts3
+  - platform: teleinfo
+    tag_name: SMAXSN
+    name: ${name}_smaxsn
+  - platform: teleinfo
+    tag_name: SMAXSN1
+    name: ${name}_smaxsn1
+  - platform: teleinfo
+    tag_name: SMAXSN2
+    name: ${name}_smaxsn2
+  - platform: teleinfo
+    tag_name: SMAXSN3
+    name: ${name}_smaxsn3
+  - platform: teleinfo
+    tag_name: SMAXSN-1
+    name: ${name}_smaxsn_m1
+  - platform: teleinfo
+    tag_name: SMAXSN1-1
+    name: ${name}_smaxsn1_m1
+  - platform: teleinfo
+    tag_name: SMAXSN2-1
+    name: ${name}_smaxsn2_m1
+  - platform: teleinfo
+    tag_name: SMAXSN3-1
+    name: ${name}_smaxsn3_m1
+  - platform: teleinfo
+    tag_name: SINSTI
+    name: ${name}_sinsti
+  - platform: teleinfo
+    tag_name: SMAXIN
+    name: ${name}_smaxin
+  - platform: teleinfo
+    tag_name: SMAXIN-1
+    name: ${name}_smaxin_m1
+  - platform: teleinfo
+    tag_name: CCASN
+    name: ${name}_ccasn
+  - platform: teleinfo
+    tag_name: CCASN-1
+    name: ${name}_ccasn_m1
+  - platform: teleinfo
+    tag_name: CCAIN
+    name: ${name}_ccain
+  - platform: teleinfo
+    tag_name: CCAIN-1
+    name: ${name}_ccain_m1
+
+text_sensor:
+  - platform: teleinfo
+    tag_name: ADSC
+    name: ${name}_adsc
+  - platform: teleinfo
+    tag_name: DATE
+    name: ${name}_date
+  - platform: teleinfo
+    tag_name: NGTF
+    name: ${name}_ngtf
+  - platform: teleinfo
+    tag_name: LTARF
+    name: ${name}_ltarf
+  - platform: teleinfo
+    tag_name: STGE
+    name: ${name}_stge
+  - platform: teleinfo
+    tag_name: DPM1
+    name: ${name}_dpm1
+  - platform: teleinfo
+    tag_name: DPM2
+    name: ${name}_dpm2
+  - platform: teleinfo
+    tag_name: DPM3
+    name: ${name}_dpm3
+  - platform: teleinfo
+    tag_name: FPM1
+    name: ${name}_fpm1
+  - platform: teleinfo
+    tag_name: FPM2
+    name: ${name}_fpm2
+  - platform: teleinfo
+    tag_name: FPM3
+    name: ${name}_fpm3
+  - platform: teleinfo
+    tag_name: MSG1
+    name: ${name}_msg1
+  - platform: teleinfo
+    tag_name: MSG2
+    name: ${name}_msg2
+  - platform: teleinfo
+    tag_name: PRM
+    name: ${name}_prm
+  - platform: teleinfo
+    tag_name: PJOURF+1
+    name: ${name}_pjourf_p1
+  - platform: teleinfo
+    tag_name: PPOINTE
+    name: ${name}_ppointe

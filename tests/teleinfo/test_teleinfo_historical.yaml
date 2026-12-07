@@ -1,0 +1,158 @@
+# Test configuration for the teleinfo component, historical mode.
+# Every entity of the mode is declared; remove the ones your meter does not send.
+
+substitutions:
+  name: linky_historical
+
+esphome:
+  name: ${name}
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+
+external_components:
+  - source: github://SeByDocKy/myESPhome
+    components: [teleinfo]
+
+uart:
+  id: uart_linky
+  rx_pin: GPIO16
+  baud_rate: 1200
+  data_bits: 7
+  parity: EVEN
+  stop_bits: 1
+
+teleinfo:
+  id: linky_hub
+  uart_id: uart_linky
+  historical_mode: true
+  update_interval: 10s
+  power_estimation:
+    default_cosphi: 0.85
+    cosphi_samples: 12
+    cosphi_min_energy: 4
+    # subscribed_power: 6000   # VA, read from the TIC when omitted
+    # apparent_power_tag: PAPP
+    energy_tags: [BASE]   # e.g. [HCHC, HCHP] with an off-peak option
+
+sensor:
+  # Estimators (published at every frame)
+  - platform: teleinfo
+    tag_name: cosphi
+    name: ${name}_cosphi
+  - platform: teleinfo
+    tag_name: active_power_cosphi
+    name: ${name}_active_power_cosphi
+  - platform: teleinfo
+    tag_name: active_power_edge
+    name: ${name}_active_power_edge
+
+  # Regular tags (published every update_interval)
+  - platform: teleinfo
+    tag_name: ISOUSC
+    name: ${name}_isousc
+  - platform: teleinfo
+    tag_name: BASE
+    name: ${name}_base
+  - platform: teleinfo
+    tag_name: HCHC
+    name: ${name}_hchc
+  - platform: teleinfo
+    tag_name: HCHP
+    name: ${name}_hchp
+  - platform: teleinfo
+    tag_name: EJPHN
+    name: ${name}_ejphn
+  - platform: teleinfo
+    tag_name: EJPHPM
+    name: ${name}_ejphpm
+  - platform: teleinfo
+    tag_name: BBRHCJB
+    name: ${name}_bbrhcjb
+  - platform: teleinfo
+    tag_name: BBRHPJB
+    name: ${name}_bbrhpjb
+  - platform: teleinfo
+    tag_name: BBRHCJW
+    name: ${name}_bbrhcjw
+  - platform: teleinfo
+    tag_name: BBRHPJW
+    name: ${name}_bbrhpjw
+  - platform: teleinfo
+    tag_name: BBRHCJR
+    name: ${name}_bbrhcjr
+  - platform: teleinfo
+    tag_name: BBRHPJR
+    name: ${name}_bbrhpjr
+  - platform: teleinfo
+    tag_name: PEJP
+    name: ${name}_pejp
+  - platform: teleinfo
+    tag_name: IINST
+    name: ${name}_iinst
+  - platform: teleinfo
+    tag_name: IINST1
+    name: ${name}_iinst1
+  - platform: teleinfo
+    tag_name: IINST2
+    name: ${name}_iinst2
+  - platform: teleinfo
+    tag_name: IINST3
+    name: ${name}_iinst3
+  - platform: teleinfo
+    tag_name: IMAX
+    name: ${name}_imax
+  - platform: teleinfo
+    tag_name: IMAX1
+    name: ${name}_imax1
+  - platform: teleinfo
+    tag_name: IMAX2
+    name: ${name}_imax2
+  - platform: teleinfo
+    tag_name: IMAX3
+    name: ${name}_imax3
+  - platform: teleinfo
+    tag_name: ADPS
+    name: ${name}_adps
+  - platform: teleinfo
+    tag_name: ADIR1
+    name: ${name}_adir1
+  - platform: teleinfo
+    tag_name: ADIR2
+    name: ${name}_adir2
+  - platform: teleinfo
+    tag_name: ADIR3
+    name: ${name}_adir3
+  - platform: teleinfo
+    tag_name: PMAX
+    name: ${name}_pmax
+  - platform: teleinfo
+    tag_name: PAPP
+    name: ${name}_papp
+
+text_sensor:
+  - platform: teleinfo
+    tag_name: ADCO
+    name: ${name}_adco
+  - platform: teleinfo
+    tag_name: OPTARIF
+    name: ${name}_optarif
+  - platform: teleinfo
+    tag_name: PTEC
+    name: ${name}_ptec
+  - platform: teleinfo
+    tag_name: DEMAIN
+    name: ${name}_demain
+  - platform: teleinfo
+    tag_name: HHPHC
+    name: ${name}_hhphc
+  - platform: teleinfo
+    tag_name: MOTDETAT
+    name: ${name}_motdetat
+  - platform: teleinfo
+    tag_name: PPOT
+    name: ${name}_ppot

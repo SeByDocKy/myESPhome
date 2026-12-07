@@ -63,22 +63,152 @@ sensors keep their `update_interval` publication period; the estimator sensors a
 
 ## Entities
 
+All entities use the `teleinfo` platform (`sensor` or `text_sensor`) with the tag name as `tag_name`. Tags that the
+meter does not send simply stay unavailable. Unit, device class, state class and precision are filled in
+automatically for known tags. Tags marked *three-phase* or *producer* only exist on the corresponding meters.
+
 ### Sensors
 
-Estimator sensors are regular `teleinfo` sensors using a virtual `tag_name`. Units, device class, state class
-and precision are filled in automatically.
+#### Estimators (virtual tags, any mode)
+
+Require the `power_estimation:` block of the hub. Published at every frame (about 1 s).
 
 | Tag name | Unit | Description |
 |---|---|---|
 | `cosphi` | – | Estimated cos φ (0–1) |
-| `active_power_cosphi` | W | Estimated active power, `P = S × cos φ` |
-| `active_power_edge` | W | Estimated active power from the Wh index increments, `P = 3600 / Δt` |
+| `active_power_cosphi` | W | Estimated active power, P = S × cos φ |
+| `active_power_edge` | W | Estimated active power from the Wh index edges, P = 3600 / Δt |
 
-All the other tags (`SINSTS`, `EAST`, `IRMS1`, …) work exactly as in the official component.
+#### Standard mode
+
+| Tag name | Unit | Description |
+|---|---|---|
+| `VTIC` | – | TIC version |
+| `NTARF` | – | Current supplier tariff index |
+| `NJOURF` | – | Current provider calendar day number |
+| `NJOURF+1` | – | Next provider calendar day number |
+| `RELAIS` | – | Relay status (bit field, 9 bits) |
+| `EAST` | Wh | Total active energy withdrawn |
+| `EASF01` | Wh | Active energy withdrawn, supplier index 1 |
+| `EASF02` | Wh | Active energy withdrawn, supplier index 2 |
+| `EASF03` | Wh | Active energy withdrawn, supplier index 3 |
+| `EASF04` | Wh | Active energy withdrawn, supplier index 4 |
+| `EASF05` | Wh | Active energy withdrawn, supplier index 5 |
+| `EASF06` | Wh | Active energy withdrawn, supplier index 6 |
+| `EASF07` | Wh | Active energy withdrawn, supplier index 7 |
+| `EASF08` | Wh | Active energy withdrawn, supplier index 8 |
+| `EASF09` | Wh | Active energy withdrawn, supplier index 9 |
+| `EASF10` | Wh | Active energy withdrawn, supplier index 10 |
+| `EASD01` | Wh | Active energy withdrawn, distributor index 1 |
+| `EASD02` | Wh | Active energy withdrawn, distributor index 2 |
+| `EASD03` | Wh | Active energy withdrawn, distributor index 3 |
+| `EASD04` | Wh | Active energy withdrawn, distributor index 4 |
+| `EAIT` | Wh | Total active energy injected |
+| `ERQ1` | varh | Reactive energy, quadrant 1 |
+| `ERQ2` | varh | Reactive energy, quadrant 2 |
+| `ERQ3` | varh | Reactive energy, quadrant 3 |
+| `ERQ4` | varh | Reactive energy, quadrant 4 |
+| `IRMS1` | A | RMS current, phase 1 |
+| `IRMS2` | A | RMS current, phase 2 |
+| `IRMS3` | A | RMS current, phase 3 |
+| `URMS1` | V | RMS voltage, phase 1 |
+| `URMS2` | V | RMS voltage, phase 2 |
+| `URMS3` | V | RMS voltage, phase 3 |
+| `UMOY1` | V | Average voltage over the last 10 min, phase 1 |
+| `UMOY2` | V | Average voltage over the last 10 min, phase 2 |
+| `UMOY3` | V | Average voltage over the last 10 min, phase 3 |
+| `PREF` | kVA | Reference power (subscribed power) |
+| `PCOUP` | kVA | Cut-off power |
+| `SINSTS` | VA | Instantaneous apparent power withdrawn (all phases) |
+| `SINSTS1` | VA | Instantaneous apparent power withdrawn, phase 1 |
+| `SINSTS2` | VA | Instantaneous apparent power withdrawn, phase 2 |
+| `SINSTS3` | VA | Instantaneous apparent power withdrawn, phase 3 |
+| `SMAXSN` | VA | Maximum apparent power withdrawn today (all phases) |
+| `SMAXSN1` | VA | Maximum apparent power withdrawn today, phase 1 |
+| `SMAXSN2` | VA | Maximum apparent power withdrawn today, phase 2 |
+| `SMAXSN3` | VA | Maximum apparent power withdrawn today, phase 3 |
+| `SMAXSN-1` | VA | Maximum apparent power withdrawn yesterday (all phases) |
+| `SMAXSN1-1` | VA | Maximum apparent power withdrawn yesterday, phase 1 |
+| `SMAXSN2-1` | VA | Maximum apparent power withdrawn yesterday, phase 2 |
+| `SMAXSN3-1` | VA | Maximum apparent power withdrawn yesterday, phase 3 |
+| `SINSTI` | VA | Instantaneous apparent power injected |
+| `SMAXIN` | VA | Maximum apparent power injected today |
+| `SMAXIN-1` | VA | Maximum apparent power injected yesterday |
+| `CCASN` | W | Active power withdrawn, load curve point N |
+| `CCASN-1` | W | Active power withdrawn, load curve point N-1 |
+| `CCAIN` | W | Active power injected, load curve point N |
+| `CCAIN-1` | W | Active power injected, load curve point N-1 |
+
+#### Historical mode
+
+| Tag name | Unit | Description |
+|---|---|---|
+| `ISOUSC` | A | Subscribed intensity |
+| `BASE` | Wh | Index, base tariff |
+| `HCHC` | Wh | Index, off-peak hours |
+| `HCHP` | Wh | Index, peak hours |
+| `EJPHN` | Wh | Index, normal hours (EJP) |
+| `EJPHPM` | Wh | Index, mobile peak hours (EJP) |
+| `BBRHCJB` | Wh | Index, off-peak hours, blue day (Tempo) |
+| `BBRHPJB` | Wh | Index, peak hours, blue day (Tempo) |
+| `BBRHCJW` | Wh | Index, off-peak hours, white day (Tempo) |
+| `BBRHPJW` | Wh | Index, peak hours, white day (Tempo) |
+| `BBRHCJR` | Wh | Index, off-peak hours, red day (Tempo) |
+| `BBRHPJR` | Wh | Index, peak hours, red day (Tempo) |
+| `PEJP` | min | Mobile peak notice (EJP), 30 min before |
+| `IINST` | A | Instantaneous intensity (single phase) |
+| `IINST1` | A | Instantaneous intensity, phase 1 |
+| `IINST2` | A | Instantaneous intensity, phase 2 |
+| `IINST3` | A | Instantaneous intensity, phase 3 |
+| `IMAX` | A | Maximum intensity (single phase) |
+| `IMAX1` | A | Maximum intensity, phase 1 |
+| `IMAX2` | A | Maximum intensity, phase 2 |
+| `IMAX3` | A | Maximum intensity, phase 3 |
+| `ADPS` | A | Subscribed intensity exceeded warning |
+| `ADIR1` | A | Intensity exceeded warning, phase 1 |
+| `ADIR2` | A | Intensity exceeded warning, phase 2 |
+| `ADIR3` | A | Intensity exceeded warning, phase 3 |
+| `PMAX` | VA | Maximum apparent power (three-phase) |
+| `PAPP` | VA | Instantaneous apparent power |
 
 ### Text sensors
 
-No new text sensor. Text tags (`ADSC`, `LTARF`, …) work as in the official component.
+#### Standard mode
+
+| Tag name | Description |
+|---|---|
+| `ADSC` | Meter address (serial number) |
+| `DATE` | Current date and time (season + SYYMMDDhhmmss) |
+| `NGTF` | Supplier tariff name |
+| `LTARF` | Current tariff label |
+| `STGE` | Status register (hexadecimal) |
+| `DPM1` | Mobile peak period 1 start |
+| `DPM2` | Mobile peak period 2 start |
+| `DPM3` | Mobile peak period 3 start |
+| `FPM1` | Mobile peak period 1 end |
+| `FPM2` | Mobile peak period 2 end |
+| `FPM3` | Mobile peak period 3 end |
+| `MSG1` | Short message |
+| `MSG2` | Ultra-short message |
+| `PRM` | Delivery point reference (PRM) |
+| `PJOURF+1` | Next provider calendar day profile |
+| `PPOINTE` | Peak day profile |
+
+#### Historical mode
+
+| Tag name | Description |
+|---|---|
+| `ADCO` | Meter address (serial number) |
+| `OPTARIF` | Tariff option |
+| `PTEC` | Current tariff period |
+| `DEMAIN` | Tomorrow colour (Tempo) |
+| `HHPHC` | Peak/off-peak schedule group |
+| `MOTDETAT` | Meter status word |
+| `PPOT` | Potential presence (three-phase) |
+
+### Binary sensors, numbers, selects, switches
+
+None.
 
 ## How it works
 
@@ -134,6 +264,9 @@ the active power, in W, after settling:
 
 These are simulated loads with a constant cos φ per load; real appliances are noisier. The component was also
 built for the ESPHome `host` platform and fed with synthetic standard-mode frames through a pseudo-terminal.
+
+`tests/teleinfo/` also contains two complete configurations declaring every entity of each mode:
+`test_teleinfo_standard.yaml` (standard) and `test_teleinfo_historical.yaml` (historical).
 
 ## License
 
