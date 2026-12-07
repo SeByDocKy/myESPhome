@@ -1,101 +1,53 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.components import switch
-from esphome.const import (
-    CONF_ID,
-    DEVICE_CLASS_SWITCH,
-    ENTITY_CATEGORY_CONFIG,
-)
-
-DEPENDENCIES = ["bioffsr"]
+from esphome.const import DEVICE_CLASS_SWITCH, ENTITY_CATEGORY_CONFIG
 
 from .. import CONF_BIOFFSR_ID, BIOFFSRComponent, bioffsr_ns
 
-ActivationSwitch = bioffsr_ns.class_("ActivationSwitch", switch.Switch, cg.Component)
-ManualOverrideSwitch = bioffsr_ns.class_("ManualOverrideSwitch", switch.Switch, cg.Component)
-PidModeSwitch = bioffsr_ns.class_("PidModeSwitch", switch.Switch, cg.Component)
-ReverseSwitch = bioffsr_ns.class_("ReverseSwitch", switch.Switch, cg.Component)
-Output1EnableSwitch = bioffsr_ns.class_("Output1EnableSwitch", switch.Switch, cg.Component)
-Output2EnableSwitch = bioffsr_ns.class_("Output2EnableSwitch", switch.Switch, cg.Component)
+DEPENDENCIES = ["bioffsr"]
+
+BioffsrSwitch = bioffsr_ns.class_("BioffsrSwitch", switch.Switch, cg.Component)
+SwitchKind = bioffsr_ns.enum("SwitchKind", True)
 
 CONF_ACTIVATION = "activation"
 CONF_MANUAL_OVERRIDE = "manual_override"
 CONF_PID_MODE = "pid_mode"
 CONF_REVERSE = "reverse"
+CONF_OUTPUT_NEVER_ZERO = "output_never_zero"
 CONF_OUTPUT1_ENABLE = "output1_enable"
 CONF_OUTPUT2_ENABLE = "output2_enable"
 
-CONFIG_SCHEMA = {
-    cv.GenerateID(CONF_BIOFFSR_ID): cv.use_id(BIOFFSRComponent),
-    
-    cv.Optional(CONF_ACTIVATION): switch.switch_schema(
-        ActivationSwitch,
-        device_class=DEVICE_CLASS_SWITCH,
-        entity_category=ENTITY_CATEGORY_CONFIG
-    ).extend(cv.COMPONENT_SCHEMA),
-    cv.Optional(CONF_MANUAL_OVERRIDE): switch.switch_schema(
-        ManualOverrideSwitch,
-        device_class=DEVICE_CLASS_SWITCH,
-        entity_category=ENTITY_CATEGORY_CONFIG,    
-    ).extend(cv.COMPONENT_SCHEMA),
-    cv.Optional(CONF_PID_MODE): switch.switch_schema(
-        PidModeSwitch,
-        device_class=DEVICE_CLASS_SWITCH,
-        entity_category=ENTITY_CATEGORY_CONFIG,    
-    ).extend(cv.COMPONENT_SCHEMA),
-    cv.Optional(CONF_REVERSE): switch.switch_schema(
-        ReverseSwitch,
-        device_class=DEVICE_CLASS_SWITCH,
-        entity_category=ENTITY_CATEGORY_CONFIG,    
-    ).extend(cv.COMPONENT_SCHEMA),
-    cv.Optional(CONF_OUTPUT1_ENABLE): switch.switch_schema(
-        Output1EnableSwitch,
-        device_class=DEVICE_CLASS_SWITCH,
-        entity_category=ENTITY_CATEGORY_CONFIG,    
-    ).extend(cv.COMPONENT_SCHEMA),
-    cv.Optional(CONF_OUTPUT2_ENABLE): switch.switch_schema(
-        Output2EnableSwitch,
-        device_class=DEVICE_CLASS_SWITCH,
-        entity_category=ENTITY_CATEGORY_CONFIG,    
-    ).extend(cv.COMPONENT_SCHEMA),
+SWITCHES = {
+    CONF_ACTIVATION: SwitchKind.ACTIVATION,
+    CONF_MANUAL_OVERRIDE: SwitchKind.MANUAL_OVERRIDE,
+    CONF_PID_MODE: SwitchKind.PID_MODE,
+    CONF_REVERSE: SwitchKind.REVERSE,
+    CONF_OUTPUT_NEVER_ZERO: SwitchKind.OUTPUT_NEVER_ZERO,
+    CONF_OUTPUT1_ENABLE: SwitchKind.OUTPUT1_ENABLE,
+    CONF_OUTPUT2_ENABLE: SwitchKind.OUTPUT2_ENABLE,
 }
 
+CONFIG_SCHEMA = cv.Schema(
+    {
+        cv.GenerateID(CONF_BIOFFSR_ID): cv.use_id(BIOFFSRComponent),
+        **{
+            cv.Optional(key): switch.switch_schema(
+                BioffsrSwitch,
+                device_class=DEVICE_CLASS_SWITCH,
+                entity_category=ENTITY_CATEGORY_CONFIG,
+            ).extend(cv.COMPONENT_SCHEMA)
+            for key in SWITCHES
+        },
+    }
+)
+
+
 async def to_code(config):
-    bioffsr_component = await cg.get_variable(config[CONF_BIOFFSR_ID])
-    
-    if activation_config := config.get(CONF_ACTIVATION):
-        s = await switch.new_switch(activation_config)
-        await cg.register_component(s, activation_config)
-        await cg.register_parented(s, bioffsr_component)
-        cg.add(bioffsr_component.set_activation_switch(s))
-        
-    if manual_override_config := config.get(CONF_MANUAL_OVERRIDE):
-        s = await switch.new_switch(manual_override_config)
-        await cg.register_component(s, manual_override_config)
-        await cg.register_parented(s, bioffsr_component)
-        cg.add(bioffsr_component.set_manual_override_switch(s))
-        
-    if pid_mode_config := config.get(CONF_PID_MODE):
-        s = await switch.new_switch(pid_mode_config)
-        await cg.register_component(s, pid_mode_config)
-        await cg.register_parented(s, bioffsr_component)
-        cg.add(bioffsr_component.set_pid_mode_switch(s)) 
-        
-    if output1_enable_config := config.get(CONF_OUTPUT1_ENABLE):
-        s = await switch.new_switch(output1_enable_config)
-        await cg.register_component(s, output1_enable_config)
-        await cg.register_parented(s, bioffsr_component)
-        cg.add(bioffsr_component.set_output1_enable_switch(s))
-     
-    if output2_enable_config := config.get(CONF_OUTPUT2_ENABLE):
-        s = await switch.new_switch(output2_enable_config)
-        await cg.register_component(s, output2_enable_config)
-        await cg.register_parented(s, bioffsr_component)
-        cg.add(bioffsr_component.set_output2_enable_switch(s))   
-  
-
-
-
-
-
-
+    hub = await cg.get_variable(config[CONF_BIOFFSR_ID])
+    for key, kind in SWITCHES.items():
+        if conf := config.get(key):
+            var = await switch.new_switch(conf)
+            await cg.register_component(var, conf)
+            await cg.register_parented(var, hub)
+            cg.add(var.set_kind(kind))

@@ -13,6 +13,8 @@ DEPENDENCIES = ["bioffsr"]
 CONF_OUTPUT = "output"
 CONF_ERROR  = "error"
 CONF_TARGET = "target"
+CONF_OUTPUT1 = "output1"
+CONF_OUTPUT2 = "output2"
 
 ICON_EPSILON = "mdi:epsilon"
 ICON_PERCENT = "mdi:percent"
@@ -45,7 +47,17 @@ CONFIG_SCHEMA = {
                 accuracy_decimals=1,
                 device_class=DEVICE_CLASS_CURRENT,
                 state_class=STATE_CLASS_MEASUREMENT,
-             ),         
+             ),
+    cv.Optional(CONF_OUTPUT1): sensor.sensor_schema(
+                accuracy_decimals=2,
+                icon = ICON_PERCENT,
+                state_class=STATE_CLASS_MEASUREMENT,
+             ),
+    cv.Optional(CONF_OUTPUT2): sensor.sensor_schema(
+                accuracy_decimals=2,
+                icon = ICON_PERCENT,
+                state_class=STATE_CLASS_MEASUREMENT,
+             ),
 }
 
 async def to_code(config):
@@ -66,3 +78,11 @@ async def to_code(config):
         sens = await sensor.new_sensor(config[CONF_TARGET])
 
         cg.add(var.set_target_sensor(sens))
+
+    if CONF_OUTPUT1 in config:
+        sens = await sensor.new_sensor(config[CONF_OUTPUT1])
+        cg.add(var.set_output1_sensor(sens))
+
+    if CONF_OUTPUT2 in config:
+        sens = await sensor.new_sensor(config[CONF_OUTPUT2])
+        cg.add(var.set_output2_sensor(sens))

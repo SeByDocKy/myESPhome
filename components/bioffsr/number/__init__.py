@@ -2,230 +2,79 @@ import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.components import number
 from esphome.const import (
-    CONF_ID,
     DEVICE_CLASS_CURRENT,
     DEVICE_CLASS_VOLTAGE,
     ENTITY_CATEGORY_CONFIG,
-    ICON_BATTERY,
     UNIT_AMPERE,
     UNIT_VOLT,
 )
+
+from .. import CONF_BIOFFSR_ID, BIOFFSRComponent, bioffsr_ns
 
 DEPENDENCIES = ["bioffsr"]
 
 ICON_CURRENT_DC = "mdi:current-dc"
 ICON_SINE_WAVE = "mdi:sine-wave"
+ICON_SCALE_BALANCE = "mdi:scale-balance"
 
-from .. import CONF_BIOFFSR_ID, BIOFFSRComponent, bioffsr_ns
-
-ChargingSetpointNumber = bioffsr_ns.class_("ChargingSetpointNumber", number.Number, cg.Component)
-AbsorbingSetpointNumber = bioffsr_ns.class_("AbsorbingSetpointNumber", number.Number, cg.Component)
-FloatingSetpointNumber = bioffsr_ns.class_("FloatingSetpointNumber", number.Number, cg.Component)
-StartingBatteryVoltageNumber = bioffsr_ns.class_("StartingBatteryVoltageNumber", number.Number, cg.Component)
-ChargedBatteryVoltageNumber = bioffsr_ns.class_("ChargedBatteryVoltageNumber", number.Number, cg.Component)
-DischargedBatteryVoltageNumber = bioffsr_ns.class_("DischargedBatteryVoltageNumber", number.Number, cg.Component)
-KpNumber = bioffsr_ns.class_("KpNumber", number.Number, cg.Component)
-KiNumber = bioffsr_ns.class_("KiNumber", number.Number, cg.Component)
-KdNumber = bioffsr_ns.class_("KdNumber", number.Number, cg.Component)
-OutputMinNumber = bioffsr_ns.class_("OutputMinNumber", number.Number, cg.Component)
-OutputMaxNumber = bioffsr_ns.class_("OutputMaxNumber", number.Number, cg.Component)
-OutputRestartNumber = bioffsr_ns.class_("OutputRestartNumber", number.Number, cg.Component)
+BioffsrNumber = bioffsr_ns.class_("BioffsrNumber", number.Number, cg.Component)
+NumberKind = bioffsr_ns.enum("NumberKind", True)
 
 CONF_CHARGING_SETPOINT = "charging_setpoint"
 CONF_ABSORBING_SETPOINT = "absorbing_setpoint"
 CONF_FLOATING_SETPOINT = "floating_setpoint"
-
 CONF_STARTING_BATTERY_VOLTAGE = "starting_battery_voltage"
 CONF_CHARGED_BATTERY_VOLTAGE = "charged_battery_voltage"
 CONF_DISCHARGED_BATTERY_VOLTAGE = "discharged_battery_voltage"
-
 CONF_KP = "kp"
 CONF_KI = "ki"
 CONF_KD = "kd"
-
 CONF_OUTPUT_MIN = "output_min"
 CONF_OUTPUT_MAX = "output_max"
 CONF_OUTPUT_RESTART = "output_restart"
+CONF_WEIGHT = "weight"
 
-CONFIG_SCHEMA = {
-     
-    cv.GenerateID(CONF_BIOFFSR_ID): cv.use_id(BIOFFSRComponent),
-    
-    cv.Optional(CONF_CHARGING_SETPOINT): number.number_schema(
-        ChargingSetpointNumber,
-        device_class=DEVICE_CLASS_CURRENT,
-        icon = ICON_CURRENT_DC,
-        unit_of_measurement=UNIT_AMPERE,
-        entity_category=ENTITY_CATEGORY_CONFIG
-    ).extend(cv.COMPONENT_SCHEMA),
-    
-    cv.Optional(CONF_ABSORBING_SETPOINT): number.number_schema(
-        AbsorbingSetpointNumber,
-        device_class=DEVICE_CLASS_CURRENT,
-        icon = ICON_CURRENT_DC,
-        unit_of_measurement=UNIT_AMPERE,
-        entity_category=ENTITY_CATEGORY_CONFIG
-    ).extend(cv.COMPONENT_SCHEMA),
-    
-    cv.Optional(CONF_FLOATING_SETPOINT): number.number_schema(
-        FloatingSetpointNumber,
-        device_class=DEVICE_CLASS_CURRENT,
-        icon = ICON_CURRENT_DC,
-        unit_of_measurement=UNIT_AMPERE,
-        entity_category=ENTITY_CATEGORY_CONFIG
-    ).extend(cv.COMPONENT_SCHEMA),
-    
-    cv.Optional(CONF_STARTING_BATTERY_VOLTAGE): number.number_schema(
-        StartingBatteryVoltageNumber,
-        device_class=DEVICE_CLASS_VOLTAGE,
-        icon = ICON_SINE_WAVE,
-        unit_of_measurement=UNIT_VOLT,
-        entity_category=ENTITY_CATEGORY_CONFIG
-    ).extend(cv.COMPONENT_SCHEMA),
-    
-    cv.Optional(CONF_CHARGED_BATTERY_VOLTAGE): number.number_schema(
-        ChargedBatteryVoltageNumber,
-        device_class=DEVICE_CLASS_VOLTAGE,
-        unit_of_measurement=UNIT_VOLT,
-        icon = ICON_SINE_WAVE,
-        entity_category=ENTITY_CATEGORY_CONFIG
-    ).extend(cv.COMPONENT_SCHEMA),
-    
-    cv.Optional(CONF_DISCHARGED_BATTERY_VOLTAGE): number.number_schema(
-        DischargedBatteryVoltageNumber,
-        device_class=DEVICE_CLASS_VOLTAGE,
-        icon = ICON_SINE_WAVE,
-        unit_of_measurement=UNIT_VOLT,
-        entity_category=ENTITY_CATEGORY_CONFIG
-    ).extend(cv.COMPONENT_SCHEMA),
-    
-    cv.Optional(CONF_KP): number.number_schema(
-        KpNumber,
-        entity_category=ENTITY_CATEGORY_CONFIG
-    ).extend(cv.COMPONENT_SCHEMA),
-    
-    cv.Optional(CONF_KI): number.number_schema(
-        KiNumber,
-        entity_category=ENTITY_CATEGORY_CONFIG
-    ).extend(cv.COMPONENT_SCHEMA),
-    
-    cv.Optional(CONF_KD): number.number_schema(
-        KdNumber,
-        entity_category=ENTITY_CATEGORY_CONFIG
-    ).extend(cv.COMPONENT_SCHEMA),
-    
-    cv.Optional(CONF_OUTPUT_MIN): number.number_schema(
-        OutputMinNumber,
-        entity_category=ENTITY_CATEGORY_CONFIG
-    ).extend(cv.COMPONENT_SCHEMA),
-    
-    cv.Optional(CONF_OUTPUT_MAX): number.number_schema(
-        OutputMaxNumber,
-        entity_category=ENTITY_CATEGORY_CONFIG
-    ).extend(cv.COMPONENT_SCHEMA),
-    
-    cv.Optional(CONF_OUTPUT_RESTART): number.number_schema(
-        OutputRestartNumber,
-        entity_category=ENTITY_CATEGORY_CONFIG
-    ).extend(cv.COMPONENT_SCHEMA),                
+_CURRENT = {"device_class": DEVICE_CLASS_CURRENT, "icon": ICON_CURRENT_DC, "unit_of_measurement": UNIT_AMPERE}
+_VOLTAGE = {"device_class": DEVICE_CLASS_VOLTAGE, "icon": ICON_SINE_WAVE, "unit_of_measurement": UNIT_VOLT}
+
+# key: (kind, min, max, step, schema options)
+NUMBERS = {
+    CONF_CHARGING_SETPOINT: (NumberKind.CHARGING_SETPOINT, 0.0, 50.0, 0.2, _CURRENT),
+    CONF_ABSORBING_SETPOINT: (NumberKind.ABSORBING_SETPOINT, 0.0, 20.0, 0.2, _CURRENT),
+    CONF_FLOATING_SETPOINT: (NumberKind.FLOATING_SETPOINT, -2.0, 2.0, 0.2, _CURRENT),
+    CONF_STARTING_BATTERY_VOLTAGE: (NumberKind.STARTING_BATTERY_VOLTAGE, 50.0, 60.0, 0.1, _VOLTAGE),
+    CONF_CHARGED_BATTERY_VOLTAGE: (NumberKind.CHARGED_BATTERY_VOLTAGE, 50.0, 60.0, 0.1, _VOLTAGE),
+    CONF_DISCHARGED_BATTERY_VOLTAGE: (NumberKind.DISCHARGED_BATTERY_VOLTAGE, 50.0, 60.0, 0.1, _VOLTAGE),
+    CONF_KP: (NumberKind.KP, 0.0, 10.0, 0.1, {}),
+    CONF_KI: (NumberKind.KI, 0.0, 10.0, 0.1, {}),
+    CONF_KD: (NumberKind.KD, 0.0, 10.0, 0.1, {}),
+    CONF_OUTPUT_MIN: (NumberKind.OUTPUT_MIN, 0.0, 1.0, 0.01, {}),
+    CONF_OUTPUT_MAX: (NumberKind.OUTPUT_MAX, 0.0, 1.0, 0.01, {}),
+    CONF_OUTPUT_RESTART: (NumberKind.OUTPUT_RESTART, 0.0, 1.0, 0.01, {}),
+    # 0.0: only output1 is regulated, 0.5: both outputs share the demand equally, 1.0: only output2 is regulated
+    CONF_WEIGHT: (NumberKind.WEIGHT, 0.0, 1.0, 0.01, {"icon": ICON_SCALE_BALANCE}),
 }
 
+CONFIG_SCHEMA = cv.Schema(
+    {
+        cv.GenerateID(CONF_BIOFFSR_ID): cv.use_id(BIOFFSRComponent),
+        **{
+            cv.Optional(key): number.number_schema(
+                BioffsrNumber,
+                entity_category=ENTITY_CATEGORY_CONFIG,
+                **options,
+            ).extend(cv.COMPONENT_SCHEMA)
+            for key, (_, _, _, _, options) in NUMBERS.items()
+        },
+    }
+)
+
+
 async def to_code(config):
-  bioffsr_component = await cg.get_variable(config[CONF_BIOFFSR_ID])
-  if charging_setpoint_config := config.get(CONF_CHARGING_SETPOINT):
-        n = await number.new_number(
-            charging_setpoint_config, min_value=0.0, max_value=50.0, step=0.2
-        )
-        await cg.register_component(n, charging_setpoint_config)
-        await cg.register_parented(n, bioffsr_component)
-        cg.add(bioffsr_component.set_charging_setpoint_number(n))
-        
-  if absorbing_setpoint_config := config.get(CONF_ABSORBING_SETPOINT):
-        n = await number.new_number(
-            absorbing_setpoint_config, min_value=0.0, max_value=20.0, step=0.2
-        )
-        await cg.register_component(n, absorbing_setpoint_config)
-        await cg.register_parented(n, bioffsr_component)
-        cg.add(bioffsr_component.set_absorbing_setpoint_number(n))
-
-  if floating_setpoint_config := config.get(CONF_FLOATING_SETPOINT):
-        n = await number.new_number(
-            floating_setpoint_config, min_value=-2.0, max_value=2.0, step=0.2
-        )
-        await cg.register_component(n, floating_setpoint_config)
-        await cg.register_parented(n, bioffsr_component)
-        cg.add(bioffsr_component.set_floating_setpoint_number(n))     
-        
-  if starting_battery_voltage_config := config.get(CONF_STARTING_BATTERY_VOLTAGE):
-        n = await number.new_number(
-            starting_battery_voltage_config, min_value=50.0, max_value=60.0, step=0.1
-        )
-        await cg.register_component(n, starting_battery_voltage_config)
-        await cg.register_parented(n, bioffsr_component)
-        cg.add(bioffsr_component.set_starting_battery_voltage_number(n))
-
-  if charged_battery_voltage_config := config.get(CONF_CHARGED_BATTERY_VOLTAGE):
-        n = await number.new_number(
-            charged_battery_voltage_config, min_value=50.0, max_value=60.0, step=0.1
-        )
-        await cg.register_component(n, charged_battery_voltage_config)
-        await cg.register_parented(n, bioffsr_component)
-        cg.add(bioffsr_component.set_charged_battery_voltage_number(n))
-
-  if discharged_battery_voltage_config := config.get(CONF_DISCHARGED_BATTERY_VOLTAGE):
-        n = await number.new_number(
-            discharged_battery_voltage_config, min_value=50.0, max_value=60.0, step=0.1
-        )
-        await cg.register_component(n, discharged_battery_voltage_config)
-        await cg.register_parented(n, bioffsr_component)
-        cg.add(bioffsr_component.set_discharged_battery_voltage_number(n))  
-
-
-  if kp_config := config.get(CONF_KP):
-        n = await number.new_number(
-            kp_config, min_value=0.0, max_value=10.0, step=0.1
-        )
-        await cg.register_component(n, kp_config)
-        await cg.register_parented(n, bioffsr_component)
-        cg.add(bioffsr_component.set_kp_number(n)) 
-  
-  if ki_config := config.get(CONF_KI):
-        n = await number.new_number(
-            ki_config, min_value=0.0, max_value=10.0, step=0.1
-        )
-        await cg.register_component(n, ki_config)
-        await cg.register_parented(n, bioffsr_component)
-        cg.add(bioffsr_component.set_ki_number(n))
-
-  if kd_config := config.get(CONF_KD):
-        n = await number.new_number(
-            kd_config, min_value=0.0, max_value=10.0, step=0.1
-        )
-        await cg.register_component(n, kd_config)
-        await cg.register_parented(n, bioffsr_component)
-        cg.add(bioffsr_component.set_kd_number(n))
-
-
-  if output_min_config := config.get(CONF_OUTPUT_MIN):
-        n = await number.new_number(
-            output_min_config, min_value=0.0, max_value=1.0, step=0.01
-        )
-        await cg.register_component(n, output_min_config)
-        await cg.register_parented(n, bioffsr_component)
-        cg.add(bioffsr_component.set_output_min_number(n))
-
-  if output_max_config := config.get(CONF_OUTPUT_MAX):
-        n = await number.new_number(
-            output_max_config, min_value=0.0, max_value=1.0, step=0.01
-        )
-        await cg.register_component(n, output_max_config)
-        await cg.register_parented(n, bioffsr_component)
-        cg.add(bioffsr_component.set_output_max_number(n))
-
-  if output_restart_config := config.get(CONF_OUTPUT_RESTART):
-        n = await number.new_number(
-            output_restart_config, min_value=0.0, max_value=1.0, step=0.01
-        )
-        await cg.register_component(n, output_restart_config)
-        await cg.register_parented(n, bioffsr_component)
-        cg.add(bioffsr_component.set_output_restart_number(n))        
+    hub = await cg.get_variable(config[CONF_BIOFFSR_ID])
+    for key, (kind, min_value, max_value, step, _) in NUMBERS.items():
+        if conf := config.get(key):
+            var = await number.new_number(conf, min_value=min_value, max_value=max_value, step=step)
+            await cg.register_component(var, conf)
+            await cg.register_parented(var, hub)
+            cg.add(var.set_kind(kind))

@@ -16,6 +16,8 @@ void BIOFFSRSensor::dump_config() {
   LOG_SENSOR("  ", "Error", this->error_sensor_);
   LOG_SENSOR("  ", "Output", this->output_sensor_);
   LOG_SENSOR("  ", "Target", this->target_sensor_);
+  LOG_SENSOR("  ", "Output1", this->output1_sensor_);
+  LOG_SENSOR("  ", "Output2", this->output2_sensor_);
 }	
 
 void BIOFFSRSensor::publish_data_() {
@@ -25,6 +27,10 @@ void BIOFFSRSensor::publish_data_() {
     this->output_sensor_->publish_state(this->parent_->get_output()); 
   if (this->target_sensor_ != nullptr)
     this->target_sensor_->publish_state(this->parent_->get_target()); 
+  if (this->output1_sensor_ != nullptr)
+    this->output1_sensor_->publish_state(this->parent_->get_output1());
+  if (this->output2_sensor_ != nullptr)
+    this->output2_sensor_->publish_state(this->parent_->get_output2());
 }
 
 } // bioffsr

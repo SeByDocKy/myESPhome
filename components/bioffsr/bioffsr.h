@@ -1,196 +1,159 @@
 #pragma once
 
-#include "esphome/core/defines.h"
-#include "esphome/core/component.h"
-#include "esphome/core/preferences.h"
-#include "esphome/core/hal.h"
-#ifdef USE_SWITCH
-#include "esphome/components/switch/switch.h"
-#endif
-#ifdef USE_NUMBER
-#include "esphome/components/number/number.h"
-#endif
-#ifdef USE_BINARY_SENSOR
-#include "esphome/components/binary_sensor/binary_sensor.h"
-#endif
-
 #include "esphome/core/automation.h"
+#include "esphome/core/component.h"
+#include "esphome/core/hal.h"
 #include "esphome/core/helpers.h"
+#include "esphome/core/preferences.h"
 #include "esphome/components/output/float_output.h"
 #include "esphome/components/sensor/sensor.h"
 #include "esphome/components/time/real_time_clock.h"
 
+namespace esphome::bioffsr {
 
-namespace esphome {
-namespace bioffsr {
-	
-class BIOFFSRComponent : public Component{
+/// Numbers exposed by the `number` platform. The order is the index in the hub table of values.
+enum class NumberKind : uint8_t {
+  CHARGING_SETPOINT,
+  ABSORBING_SETPOINT,
+  FLOATING_SETPOINT,
+  STARTING_BATTERY_VOLTAGE,
+  CHARGED_BATTERY_VOLTAGE,
+  DISCHARGED_BATTERY_VOLTAGE,
+  KP,
+  KI,
+  KD,
+  OUTPUT_MIN,
+  OUTPUT_MAX,
+  OUTPUT_RESTART,
+  WEIGHT,
+  COUNT,
+};
 
-#ifdef USE_SWITCH
-SUB_SWITCH(activation)
-SUB_SWITCH(manual_override)
-SUB_SWITCH(pid_mode)
-SUB_SWITCH(reverse)
-SUB_SWITCH(output1_enable)
-SUB_SWITCH(output2_enable)
-#endif
+/// Switches exposed by the `switch` platform. The order is the index in the hub table of flags.
+enum class SwitchKind : uint8_t {
+  ACTIVATION,
+  MANUAL_OVERRIDE,
+  PID_MODE,
+  REVERSE,
+  OUTPUT_NEVER_ZERO,
+  OUTPUT1_ENABLE,
+  OUTPUT2_ENABLE,
+  COUNT,
+};
 
-#ifdef USE_NUMBER
-SUB_NUMBER(charging_setpoint)
-SUB_NUMBER(absorbing_setpoint)
-SUB_NUMBER(floating_setpoint)
+/// Selects exposed by the `select` platform.
+enum class SelectKind : uint8_t {
+  COEFF_MULTIPLIER,  // multiplier applied to the P, I and D coefficients
+};
 
-SUB_NUMBER(starting_battery_voltage)
-SUB_NUMBER(charged_battery_voltage)
-SUB_NUMBER(discharged_battery_voltage)
-
-SUB_NUMBER(kp)
-SUB_NUMBER(ki)
-SUB_NUMBER(kd)
-
-SUB_NUMBER(output_min)
-SUB_NUMBER(output_max)
-SUB_NUMBER(output_restart)
-#endif
-
+/// Two-channel battery-current regulator (extension of `offsr`).
+///
+/// One PID loop computes a single demand `u` in [output_min, output_max] that drives the battery current to the
+/// target of the current charge stage. The `weight` number then tilts it between the two float outputs:
+/// output1 = min(1, 2 (1 - weight)) * u and output2 = min(1, 2 weight) * u, each kept in [output_min, output_max]
+/// while it takes part. weight = 0 regulates the first channel only, 0.5 both channels at the same level and 1 the
+/// second channel only.
+class BIOFFSRComponent : public Component {
  public:
-  
   void setup() override;
   void dump_config() override;
-  
-  void set_battery_current_sensor(sensor::Sensor *battery_current_sensor) {this->battery_current_sensor_ = battery_current_sensor; }
-  void set_battery_voltage_sensor(sensor::Sensor *battery_voltage_sensor) {this->battery_voltage_sensor_ = battery_voltage_sensor; }
-  void set_power_sensor(sensor::Sensor *power_sensor) {this->power_sensor_ = power_sensor; }
-  void set_device_output1(output::FloatOutput *device_output) {this->device_output1_ = device_output; }
-  void set_device_output2(output::FloatOutput *device_output) {this->device_output2_ = device_output; }
-  
+
+  void set_battery_current_sensor(sensor::Sensor *sensor) { this->battery_current_sensor_ = sensor; }
+  void set_battery_voltage_sensor(sensor::Sensor *sensor) { this->battery_voltage_sensor_ = sensor; }
+  void set_power_sensor(sensor::Sensor *sensor) { this->power_sensor_ = sensor; }
+  void set_device_output1(output::FloatOutput *output) { this->device_output1_ = output; }
+  void set_device_output2(output::FloatOutput *output) { this->device_output2_ = output; }
+
   void pid_update();
-  
+
   void add_on_pid_computed_callback(std::function<void()> &&callback) {
-    pid_computed_callback_.add(std::move(callback));
+    this->pid_computed_callback_.add(std::move(callback));
   }
-  
-#ifdef USE_SWITCH 
-  void set_activation(bool enable) {this->current_activation_ = enable;}
-  bool get_activation(void){return this->current_activation_;}
-  void set_manual_override(bool enable) {this->current_manual_override_ = enable;}
-  bool get_manual_override(void){return this->current_manual_override_;}
-  void set_pid_mode(bool enable) {this->current_pid_mode_ = enable;}
-  bool get_pid_mode(void){return this->current_pid_mode_;}
-  void set_reverse(bool enable) {this->current_reverse_ = enable;}
-  bool get_reverse(void){return this->current_reverse_;}
-  void set_output1_enable(bool enable) {this->current_output1_enable_ = enable;}
-  bool get_output1_enable(void){return this->current_output1_enable_;}
-  void set_output2_enable(bool enable) {this->current_output2_enable_ = enable;}
-  bool get_output2_enable(void){return this->current_output2_enable_;}
-  
-#endif
 
-#ifdef USE_NUMBER
-  void set_charging_setpoint(float value) {this->current_charging_setpoint_ = value;}
-  float get_charging_setpoint(void){return this->current_charging_setpoint_;}
-  void set_absorbing_setpoint(float value) {this->current_absorbing_setpoint_ = value;}
-  float get_absorbing_setpoint(void){return this->current_absorbing_setpoint_;}
-  void set_floating_setpoint(float value) {this->current_floating_setpoint_ = value;}
-  float get_floating_setpoint(void){return this->current_floating_setpoint_;}
+  // ---- Values written by the number / switch / select entities (restored from flash by the entities)
+  void set_number(NumberKind kind, float value) { this->numbers_[static_cast<size_t>(kind)] = value; }
+  float get_number(NumberKind kind) const { return this->numbers_[static_cast<size_t>(kind)]; }
+  void set_switch(SwitchKind kind, bool state) { this->switches_[static_cast<size_t>(kind)] = state; }
+  bool get_switch(SwitchKind kind) const { return this->switches_[static_cast<size_t>(kind)]; }
+  void set_coeff_multiplier(float value) { this->coeff_multiplier_ = value; }
+  float get_coeff_multiplier() const { return this->coeff_multiplier_; }
 
-  void set_starting_battery_voltage(float value) {this->current_starting_battery_voltage_ = value;}
-  float get_starting_battery_voltage(void){return this->current_starting_battery_voltage_;}
-  void set_charged_battery_voltage(float value) {this->current_charged_battery_voltage_ = value;}
-  float get_charged_battery_voltage(void){return this->current_charged_battery_voltage_;}
-  void set_discharged_battery_voltage(float value) {this->current_discharged_battery_voltage_ = value;}
-  float get_discharged_battery_voltage(void){return this->current_discharged_battery_voltage_;}
-  
-  void set_kp(float value) {this->current_kp_ = value;}
-  float get_kp(void){return this->current_kp_;}
-  void set_ki(float value) {this->current_ki_ = value;}
-  float get_ki(void){return this->current_ki_;}
-  void set_kd(float value) {this->current_kd_ = value;}
-  float get_kd(void){return this->current_kd_;}
-  
-  void set_output_min(float value) {this->current_output_min_ = value;}
-  float get_output_min(void){return this->current_output_min_;}
-  void set_output_max(float value) {this->current_output_max_ = value;}
-  float get_output_max(void){return this->current_output_max_;}
-  void set_output_restart(float value) {this->current_output_restart_ = value;}
-  float get_output_restart(void){return this->current_output_restart_;}
-#endif
-
-#ifdef USE_BINARY_SENSOR
-  bool get_thermostat_cut(void){return this->current_thermostat_cut_;}
-#endif
-
-#ifdef USE_SENSOR
-  float get_error(void) { return this->current_error_; }
-  float get_output(void) { return this->current_output_; }
-  float get_target(void) { return this->current_target_; }
-#endif
+  // ---- Values published by the sensor / binary_sensor platforms
+  float get_error() const { return this->error_; }
+  float get_target() const { return this->target_; }
+  /// Final demand of the loop, before the split between the two outputs
+  float get_output() const { return this->final_output_; }
+  float get_output1() const { return this->output1_; }
+  float get_output2() const { return this->output2_; }
+  bool get_thermostat_cut() const { return this->thermostat_cut_; }
 
  protected:
-  uint32_t last_time_ = 0;
-  float dt_;
-  float error_ = 0.0f;
-  float previous_error_ = 0.0f;
-  float output_;
-  float previous_output_ = 0.0f;
-  float integral_= 0.0f; 
-  float derivative_ = 0.0f;
-  
-  float current_battery_current_ = 0.0f;
-  float current_power_ = 0.0f;
-  float current_battery_voltage_ = 54.0f;
-  float current_device_output_ = 0.0f;
-  
-  sensor::Sensor *battery_voltage_sensor_;
-  sensor::Sensor *battery_current_sensor_;
-  sensor::Sensor *power_sensor_;
-  output::FloatOutput *device_output1_;
-  output::FloatOutput *device_output2_;
-  
+  /// Target battery current of the charge stage given by the battery voltage
+  float stage_target_() const;
+  /// One PID step: updates error_, integral_, derivative_ and returns the demand clamped to [output_min, output_max]
+  float compute_pid_(uint32_t now);
+  /// Thermostat restart: when the load draws (almost) nothing while the demand is high, hold the restart level
+  float apply_thermostat_(float demand);
+  /// Activation switch and starting voltage: sets `idle` when the regulator must not drive the outputs
+  void apply_cuts_(bool &idle) const;
+  /// Level kept on an idle channel: output_min with output_never_zero, 0 otherwise
+  float idle_level_() const;
+  /// Share the demand between the two channels (weight) and write the enabled outputs
+  void write_outputs_(float demand, bool idle);
+
+  uint32_t last_time_{0};
+  float dt_{0.0f};
+  float error_{0.0f};
+  float previous_error_{0.0f};
+  float output_{0.0f};
+  float previous_output_{0.0f};
+  float integral_{0.0f};
+  float derivative_{0.0f};
+
+  float target_{0.0f};
+  float final_output_{0.0f};
+  float output1_{0.0f};
+  float output2_{0.0f};
+  bool thermostat_cut_{false};
+
+  float current_battery_current_{0.0f};
+  float current_battery_voltage_{53.5f};
+  float current_power_{0.0f};
+  float coeff_multiplier_{1.0f};
+
+  // Defaults of the entities (used until an entity restores or changes them)
+  float numbers_[static_cast<size_t>(NumberKind::COUNT)] = {
+      20.0f,  // CHARGING_SETPOINT
+      5.0f,   // ABSORBING_SETPOINT
+      0.0f,   // FLOATING_SETPOINT
+      53.0f,  // STARTING_BATTERY_VOLTAGE
+      55.8f,  // CHARGED_BATTERY_VOLTAGE
+      55.6f,  // DISCHARGED_BATTERY_VOLTAGE
+      4.0f,   // KP
+      0.0f,   // KI
+      0.0f,   // KD
+      0.18f,  // OUTPUT_MIN
+      0.85f,  // OUTPUT_MAX
+      0.4f,   // OUTPUT_RESTART
+      0.5f,   // WEIGHT
+  };
+  bool switches_[static_cast<size_t>(SwitchKind::COUNT)] = {
+      false,  // ACTIVATION
+      false,  // MANUAL_OVERRIDE
+      false,  // PID_MODE
+      false,  // REVERSE
+      false,  // OUTPUT_NEVER_ZERO
+      true,   // OUTPUT1_ENABLE
+      true,   // OUTPUT2_ENABLE
+  };
+
+  sensor::Sensor *battery_voltage_sensor_{nullptr};
+  sensor::Sensor *battery_current_sensor_{nullptr};
+  sensor::Sensor *power_sensor_{nullptr};
+  output::FloatOutput *device_output1_{nullptr};
+  output::FloatOutput *device_output2_{nullptr};
+
   CallbackManager<void()> pid_computed_callback_;
-
-#ifdef USE_SENSOR
-  float current_error_ = 0.0f;
-  float current_output_ = 0.0f;
-  float current_target_ = 0.0f;
-#endif   
-
-#ifdef USE_BINARY_SENSOR
-  bool current_thermostat_cut_ = false;
-#endif
-  
-#ifdef USE_SWITCH  
-  bool current_activation_ = false;
-  bool current_manual_override_ = false;
-  bool current_pid_mode_ = false;
-  bool current_reverse_ = false;
-  bool current_output1_enable_ = true;
-  bool current_output2_enable_ = false;
-#endif  
-  
-#ifdef USE_NUMBER  
-  float current_charging_setpoint_ = 20.0f;
-  float current_absorbing_setpoint_ = 5.0f;
-  float current_floating_setpoint_ = 0.0f;
-  
-  float current_starting_battery_voltage_ = 53.0f;
-  float current_charged_battery_voltage_ = 55.8f;
-  float current_discharged_battery_voltage_ = 55.6f;
-  
-  float current_kp_ = 4.0f;
-  float current_ki_ = 0.0f;
-  float current_kd_ = 0.0f;
-  
-  float current_output_max_ = 0.85f;
-  float current_output_min_ = 0.18f;
-  float current_output_restart_ = 0.4f;
-#endif
-
 };
-		
 
- }  // namespace bioffsr
-}  // namespace esphome
-
-
-
+}  // namespace esphome::bioffsr
