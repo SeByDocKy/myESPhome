@@ -1,0 +1,54 @@
+substitutions:
+  name: linky
+
+esphome:
+  name: ${name}
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+
+external_components:
+  - source: github://SeByDocKy/myESPhome
+    components: [teleinfo]
+
+uart:
+  id: uart_linky
+  rx_pin: GPIO16
+  baud_rate: 9600
+  data_bits: 7
+  parity: EVEN
+  stop_bits: 1
+
+teleinfo:
+  id: linky_hub
+  uart_id: uart_linky
+  historical_mode: false
+  update_interval: 10s
+  power_estimation:
+    default_cosphi: 0.85
+    cosphi_samples: 12
+    cosphi_min_energy: 4
+    # subscribed_power: 6000   # VA, taken from PREF/PCOUP when omitted
+
+sensor:
+  # Regular tags (published every update_interval)
+  - platform: teleinfo
+    tag_name: SINSTS
+    name: ${name}_apparent_power
+  - platform: teleinfo
+    tag_name: EAST
+    name: ${name}_energy_consumed
+  # Estimators (published at every frame, ~1 s)
+  - platform: teleinfo
+    tag_name: cosphi
+    name: ${name}_cosphi
+  - platform: teleinfo
+    tag_name: active_power_cosphi
+    name: ${name}_active_power_cosphi
+  - platform: teleinfo
+    tag_name: active_power_edge
+    name: ${name}_active_power_edge
