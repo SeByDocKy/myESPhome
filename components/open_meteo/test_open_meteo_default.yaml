@@ -1,0 +1,100 @@
+substitutions:
+  name: pvforecast
+
+esphome:
+  name: ${name}
+  friendly_name: ${name}
+
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: esp-idf
+
+logger:
+  level: DEBUG
+api:
+ota:
+  - platform: esphome
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+time:
+  - platform: homeassistant
+    id: ha_time
+
+external_components:
+  - source: github://SeByDocKy/myESPhome
+    components: [open_meteo, solar_forecast]
+
+http_request:
+  verify_ssl: true
+
+sensor:
+  # Measured PV production (W), positive, e.g. from your inverter / shelly
+  - platform: homeassistant
+    id: pv_total_power
+    entity_id: sensor.pv_total_power
+  - platform: homeassistant
+    id: pv_south_power
+    entity_id: sensor.pv_south_power
+  - platform: open_meteo
+    forecast_power:
+      name: ${name}_forecast_power
+    energy_remaining_today:
+      name: ${name}_energy_remaining_today
+    energy_tomorrow:
+      name: ${name}_energy_tomorrow
+    calibration_factor:
+      name: ${name}_calibration_factor
+    forecast_age:
+      name: ${name}_forecast_age
+    request_time:
+      name: ${name}_request_time
+    plane_power:
+      - plane: south
+        name: ${name}_forecast_south
+      - plane: west
+        name: ${name}_forecast_west
+
+open_meteo:
+  id: pv_forecast_provider
+  latitude: 43.12
+  longitude: 5.93
+  update_interval: 15min
+  efficiency: 0.93
+  auto_calibrate: true
+  total_power_sensor: pv_total_power
+  max_power: 3000
+  forecast_max_age: 6h
+  planes:
+    - name: south
+      kwp: 1.8
+      tilt: 30
+      azimuth: 180
+      max_power: 1600
+      power_sensor: pv_south_power
+    - name: west
+      kwp: 1.2
+      tilt: 20
+      azimuth: 270
+
+text_sensor:
+  - platform: open_meteo
+    status:
+      name: ${name}_status
+
+binary_sensor:
+  - platform: open_meteo
+    forecast_valid:
+      name: ${name}_forecast_valid
+
+number:
+  - platform: open_meteo
+    efficiency:
+      name: ${name}_efficiency
+
+switch:
+  - platform: open_meteo
+    auto_calibrate:
+      name: ${name}_auto_calibrate
