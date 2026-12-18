@@ -79,6 +79,8 @@ sensor:
       name: ${name}_charge_setpoint
     discharge_setpoint:
       name: ${name}_discharge_setpoint
+    current_price:
+      name: ${name}_current_price
   - platform: solar_forecast
     forecast_power:
       name: ${name}_pv_forecast_power
@@ -130,8 +132,29 @@ battery_planner:
   terminal_value: 0.10     # EUR/kWh
   wear_cost: 0.02          # EUR/kWh
   standby_power: 25        # W
-  default_price: 0.2001    # EUR/kWh, used until set_prices is called
+  default_price: 0.2001    # EUR/kWh, used when no price is known for a step
   update_interval: 10s     # control tick
+  # Named daily price profiles in local time. Each one must cover the 24 h. The active profile is
+  # chosen with the price_profile / price_profile_next selects (or by the tempo component).
+  # Priority: prices pushed by set_prices > active profile > default_price.
+  tariff_day_start: "06:00"   # Tempo days run from 06:00 to 06:00 (use "00:00" for a plain HP/HC contract)
+  price_schedule:
+    - id: hp_hc
+      periods:
+        - { from: "23:00", to: "06:00", price: 0.18 }   # off-peak (wraps over midnight)
+        - { from: "06:00", to: "23:00", price: 0.22 }
+    - id: tempo_bleu
+      periods:
+        - { from: "22:00", to: "06:00", price: 0.13 }
+        - { from: "06:00", to: "22:00", price: 0.16 }
+    - id: tempo_blanc
+      periods:
+        - { from: "22:00", to: "06:00", price: 0.15 }
+        - { from: "06:00", to: "22:00", price: 0.19 }
+    - id: tempo_rouge
+      periods:
+        - { from: "22:00", to: "06:00", price: 0.15 }
+        - { from: "06:00", to: "22:00", price: 0.71 }
 
 text_sensor:
   - platform: battery_planner
@@ -158,6 +181,10 @@ select:
   - platform: battery_planner
     control_mode:
       name: ${name}_control_mode
+    price_profile:             # profile of the current tariff day
+      name: ${name}_price_profile
+    price_profile_next:        # profile of the following tariff day
+      name: ${name}_price_profile_next
 
 switch:
   - platform: battery_planner

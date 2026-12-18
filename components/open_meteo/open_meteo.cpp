@@ -57,6 +57,7 @@ void OpenMeteoComponent::update() {
     return;
   if (!time_valid_()) {
     this->set_status_("waiting for time");
+    this->set_timeout("retry", 10000, [this]() { this->update(); });  // do not wait a whole interval
     return;
   }
   if (this->busy_.load())

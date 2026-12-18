@@ -4,6 +4,8 @@ Drives two outputs (charge, discharge) from a SoC, a battery/PV/grid power measu
 vector and a PV forecast (solar_forecast hub). Power sign convention: battery > 0 = charge,
 grid > 0 = import.
 """
+import re
+
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.components import output, sensor, solar_forecast
@@ -13,6 +15,7 @@ CODEOWNERS = ["@SeByDocKy"]
 DEPENDENCIES = ["solar_forecast"]
 AUTO_LOAD = ["sensor", "text_sensor", "binary_sensor", "output"]
 
+CONF_ID_NAME = "id"  # profile name (a string, not an ESPHome ID)
 CONF_BATTERY_PLANNER_ID = "battery_planner_id"
 CONF_CHARGE_OUTPUT = "charge_output"
 CONF_DISCHARGE_OUTPUT = "discharge_output"
@@ -36,6 +39,12 @@ CONF_SOC_LEVELS = "soc_levels"
 CONF_POWER_LEVELS = "power_levels"
 CONF_DEFAULT_PRICE = "default_price"
 CONF_GRID_CHARGE_MARGIN = "grid_charge_margin"
+CONF_PRICE_SCHEDULE = "price_schedule"
+CONF_PERIODS = "periods"
+CONF_FROM = "from"
+CONF_TO = "to"
+CONF_PRICE = "price"
+CONF_TARIFF_DAY_START = "tariff_day_start"
 
 battery_planner_ns = cg.esphome_ns.namespace("battery_planner")
 BatteryPlanner = battery_planner_ns.class_("BatteryPlanner", cg.PollingComponent)
@@ -48,6 +57,66 @@ def _validate_step(value):
     if s < 60 or 86400 % s != 0:
         raise cv.Invalid("step must be at least 1 min and divide 24 h exactly (e.g. 15min, 30min, 1h)")
     return value
+
+
+_HHMM = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
+
+
+def _hhmm(allow_24):
+    """'HH:MM' (24 h clock, local time) -> minutes since midnight. '24:00' is accepted for 'to'."""
+
+    def validator(value):
+        value = cv.string_strict(value).strip()
+        if allow_24 and value == "24:00":
+            return 1440
+        m = _HHMM.match(value)
+        if not m:
+            raise cv.Invalid(f"expected a time like '06:00' (24 h clock), got '{value}'")
+        return int(m.group(1)) * 60 + int(m.group(2))
+
+    return validator
+
+
+def _fmt(minutes):
+    return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+
+def _validate_profile(profile):
+    """Every minute of the local day must belong to exactly one period."""
+    price = [None] * 1440
+    for period in profile[CONF_PERIODS]:
+        a, b = period[CONF_FROM], period[CONF_TO]
+        if a == b:
+            raise cv.Invalid(f"period {_fmt(a)} -> {_fmt(b)} is empty (use '00:00' -> '24:00' for a whole day)")
+        minutes = range(a, b) if b > a else list(range(a, 1440)) + list(range(0, b))  # b < a wraps over midnight
+        for m in minutes:
+            if price[m] is not None:
+                raise cv.Invalid(f"profile '{profile[CONF_ID_NAME]}': periods overlap at {_fmt(m)}")
+            price[m] = period[CONF_PRICE]
+    missing = [m for m in range(1440) if price[m] is None]
+    if missing:
+        raise cv.Invalid(
+            f"profile '{profile[CONF_ID_NAME]}': periods must cover the whole day, nothing is defined at "
+            f"{_fmt(missing[0])} ({len(missing)} min missing)"
+        )
+    # run-length encode into (start, end, price) segments
+    segments = []
+    start = 0
+    for m in range(1, 1441):
+        if m == 1440 or price[m] != price[start]:
+            segments.append((start, m, price[start]))
+            start = m
+    profile["_segments"] = segments
+    return profile
+
+
+def _validate_schedule(profiles):
+    ids = [p[CONF_ID_NAME] for p in profiles]
+    if len(set(ids)) != len(ids):
+        raise cv.Invalid("profile ids must be unique")
+    if len(ids) > 20:
+        raise cv.Invalid("at most 20 price profiles")
+    return profiles
 
 
 def _validate(config):
@@ -82,6 +151,34 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_POWER_LEVELS, default=9): cv.int_range(min=3, max=25),
             cv.Optional(CONF_DEFAULT_PRICE, default=0.2001): cv.float_range(min=0),
             cv.Optional(CONF_GRID_CHARGE_MARGIN, default=100): cv.float_range(min=0),
+            cv.Optional(CONF_TARIFF_DAY_START, default="00:00"): _hhmm(False),
+            cv.Optional(CONF_PRICE_SCHEDULE): cv.All(
+                cv.requires_component("time"),
+                cv.ensure_list(
+                    cv.All(
+                        cv.Schema(
+                            {
+                                cv.Required(CONF_ID_NAME): cv.All(cv.string_strict, cv.Length(min=1, max=48)),
+                                cv.Required(CONF_PERIODS): cv.All(
+                                    cv.ensure_list(
+                                        cv.Schema(
+                                            {
+                                                cv.Required(CONF_FROM): _hhmm(False),
+                                                cv.Required(CONF_TO): _hhmm(True),
+                                                cv.Required(CONF_PRICE): cv.float_range(min=0),
+                                            }
+                                        )
+                                    ),
+                                    cv.Length(min=1),
+                                ),
+                            }
+                        ),
+                        _validate_profile,
+                    ),
+                ),
+                cv.Length(min=1),
+                _validate_schedule,
+            ),
         }
     ).extend(cv.polling_component_schema("10s")),
     _validate,
@@ -116,3 +213,8 @@ async def to_code(config):
     cg.add(var.set_power_levels(config[CONF_POWER_LEVELS]))
     cg.add(var.set_default_price(config[CONF_DEFAULT_PRICE]))
     cg.add(var.set_grid_charge_margin(config[CONF_GRID_CHARGE_MARGIN]))
+    if CONF_PRICE_SCHEDULE in config:
+        cg.add(var.set_tariff_day_start(config[CONF_TARIFF_DAY_START]))
+        for profile in config[CONF_PRICE_SCHEDULE]:
+            triples = [float(x) for seg in profile["_segments"] for x in seg]
+            cg.add(var.add_price_profile(profile[CONF_ID_NAME], triples))

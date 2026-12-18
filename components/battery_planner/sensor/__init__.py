@@ -18,6 +18,7 @@ CONF_COMPUTE_TIME = "compute_time"
 CONF_LOAD_POWER = "load_power"
 CONF_CHARGE_SETPOINT = "charge_setpoint"
 CONF_DISCHARGE_SETPOINT = "discharge_setpoint"
+CONF_CURRENT_PRICE = "current_price"
 
 
 def _power(icon):
@@ -46,6 +47,9 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Optional(CONF_LOAD_POWER): _power("mdi:home-lightning-bolt"),
         cv.Optional(CONF_CHARGE_SETPOINT): _power("mdi:battery-arrow-up"),
         cv.Optional(CONF_DISCHARGE_SETPOINT): _power("mdi:battery-arrow-down"),
+        cv.Optional(CONF_CURRENT_PRICE): sensor.sensor_schema(
+            unit_of_measurement="EUR/kWh", accuracy_decimals=4, icon="mdi:cash-clock"
+        ),
     }
 )
 
@@ -56,6 +60,7 @@ _SETTERS = {
     CONF_LOAD_POWER: "set_load_power_sensor",
     CONF_CHARGE_SETPOINT: "set_charge_setpoint_sensor",
     CONF_DISCHARGE_SETPOINT: "set_discharge_setpoint_sensor",
+    CONF_CURRENT_PRICE: "set_current_price_sensor",
 }
 
 

@@ -35,5 +35,27 @@ class ControlModeSelect : public select::Select, public Component, public Parent
   ESPPreferenceObject pref_;
 };
 
+/// price_profile / price_profile_next: choose among the profiles of price_schedule. The values are
+/// stored by the hub (they also change at each tariff day boundary), the select only mirrors them.
+enum class ProfileKind : uint8_t { NOW = 0, NEXT = 1 };
+
+class PriceProfileSelect : public select::Select, public Component, public Parented<BatteryPlanner> {
+ public:
+  void set_kind(ProfileKind k) { this->kind_ = k; }
+  float get_setup_priority() const override { return setup_priority::DATA; }
+
+ protected:
+  void control(const std::string &value) override {
+    const auto idx = this->index_of(value);
+    if (!idx.has_value())
+      return;
+    if (this->kind_ == ProfileKind::NOW)
+      this->parent_->set_profile_now_index(*idx);
+    else
+      this->parent_->set_profile_next_index(*idx);
+  }
+  ProfileKind kind_{ProfileKind::NOW};
+};
+
 }  // namespace battery_planner
 }  // namespace esphome

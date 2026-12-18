@@ -3,6 +3,7 @@
 #include "esphome/core/component.h"
 #include "esphome/core/defines.h"
 #include "esphome/core/helpers.h"
+#include "esphome/core/preferences.h"
 #include "esphome/components/output/float_output.h"
 #include "esphome/components/sensor/sensor.h"
 #include "esphome/components/solar_forecast/solar_forecast.h"
@@ -33,6 +34,7 @@
 #endif
 
 #include "planner_core.h"
+#include "price_schedule.h"
 
 namespace esphome {
 namespace battery_planner {
@@ -69,6 +71,9 @@ class BatteryPlanner : public PollingComponent {
   void set_power_levels(int n) { this->params_.n_levels = n; }
   void set_default_price(float p) { this->default_price_ = p; }
   void set_grid_charge_margin(float w) { this->grid_margin_kw_ = w / 1000.0f; }
+  /// Named daily price profile: segments as flat triples {start_min, end_min, price, ...}.
+  void add_price_profile(const std::string &id, const std::vector<float> &triples);
+  void set_tariff_day_start(uint16_t minutes) { this->schedule_.set_day_start_minutes(minutes); }
 
   // --- runtime parameters (entities) ---
   void set_terminal_value(float v);
@@ -86,6 +91,19 @@ class BatteryPlanner : public PollingComponent {
   void set_control_mode(ControlMode m) { this->mode_ = m; }
   ControlMode get_control_mode() const { return this->mode_; }
 
+  // --- price profiles (price_schedule) ---
+  bool has_price_schedule() const { return !this->schedule_.empty(); }
+  uint16_t get_tariff_day_start() const { return this->schedule_.day_start_minutes(); }
+  /// Profile of the current tariff day / of the following days; false if the id is unknown.
+  bool set_profile_now(const std::string &id);
+  bool set_profile_next(const std::string &id);
+  bool set_profile_now_index(size_t idx);
+  bool set_profile_next_index(size_t idx);
+  std::string get_profile_now_id() const;
+  std::string get_profile_next_id() const;
+  /// Price (EUR/kWh) applied now, as used by the planner.
+  float get_current_price() const { return this->price_at_(::time(nullptr)); }
+
   // --- forecasts pushed from Home Assistant (api actions) ---
   /// Prices in EUR/kWh, one per step; the first value belongs to the step containing start_epoch.
   void set_prices(const std::vector<float> &prices, int32_t start_epoch);
@@ -100,12 +118,17 @@ class BatteryPlanner : public PollingComponent {
   void set_load_power_sensor(sensor::Sensor *s) { this->load_sensor_ = s; }
   void set_charge_setpoint_sensor(sensor::Sensor *s) { this->charge_sp_sensor_ = s; }
   void set_discharge_setpoint_sensor(sensor::Sensor *s) { this->discharge_sp_sensor_ = s; }
+  void set_current_price_sensor(sensor::Sensor *s) { this->current_price_sensor_ = s; }
 #endif
 #ifdef USE_TEXT_SENSOR
   void set_status_text_sensor(text_sensor::TextSensor *t) { this->status_sensor_ = t; }
 #endif
 #ifdef USE_BINARY_SENSOR
   void set_plan_valid_binary_sensor(binary_sensor::BinarySensor *b) { this->plan_valid_sensor_ = b; }
+#endif
+#ifdef USE_SELECT
+  void set_profile_now_select(select::Select *s) { this->profile_now_select_ = s; }
+  void set_profile_next_select(select::Select *s) { this->profile_next_select_ = s; }
 #endif
 
   /// Planned battery power for the coming steps (W, > 0 = charge), valid after the first plan.
@@ -134,6 +157,10 @@ class BatteryPlanner : public PollingComponent {
   void apply_outputs_(time_t now);
   void write_outputs_(float charge_kw, float discharge_kw);
   void set_status_(const std::string &s);
+  void advance_schedule_(time_t now);
+  void profiles_changed_();
+  void save_profiles_();
+  void publish_profile_selects_();
   void update_profile_(time_t now, float load_kw);
   float price_at_(time_t t) const;
   float load_at_(time_t t) const;
@@ -153,6 +180,8 @@ class BatteryPlanner : public PollingComponent {
   bool params_dirty_{true};
 
   // forecasts and learned load profile
+  PriceSchedule schedule_;
+  ESPPreferenceObject schedule_pref_;
   std::vector<float> prices_, load_fc_w_;
   int32_t prices_start_{0}, load_fc_start_{0};
   bool forecast_dirty_{false};
@@ -183,13 +212,17 @@ class BatteryPlanner : public PollingComponent {
 
 #ifdef USE_SENSOR
   sensor::Sensor *planned_power_sensor_{nullptr}, *expected_cost_sensor_{nullptr}, *compute_time_sensor_{nullptr},
-      *load_sensor_{nullptr}, *charge_sp_sensor_{nullptr}, *discharge_sp_sensor_{nullptr};
+      *load_sensor_{nullptr}, *charge_sp_sensor_{nullptr}, *discharge_sp_sensor_{nullptr},
+      *current_price_sensor_{nullptr};
 #endif
 #ifdef USE_TEXT_SENSOR
   text_sensor::TextSensor *status_sensor_{nullptr};
 #endif
 #ifdef USE_BINARY_SENSOR
   binary_sensor::BinarySensor *plan_valid_sensor_{nullptr};
+#endif
+#ifdef USE_SELECT
+  select::Select *profile_now_select_{nullptr}, *profile_next_select_{nullptr};
 #endif
 };
 

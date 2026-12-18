@@ -13,10 +13,28 @@ static const float SLOT_BLEND = 0.2f;  // weight of a new day in the learned loa
 
 static bool time_valid_() { return ::time(nullptr) > 1700000000; }
 
+// Persisted state of the price profiles
+struct ProfileState {
+  uint8_t now;
+  uint8_t next;
+  uint8_t reserved[2];
+  int32_t ordinal;  // tariff day the "now" profile belongs to
+};
+
 void BatteryPlanner::setup() {
   const uint32_t slots = std::max<uint32_t>(1, 86400u / this->step_s_);
   this->profile_.assign(slots, NAN);
   this->write_outputs_(0.0f, 0.0f);
+  if (!this->schedule_.empty()) {
+    this->schedule_pref_ = global_preferences->make_preference<ProfileState>(fnv1_hash("battery_planner_profiles"));
+    ProfileState st;
+    if (this->schedule_pref_.load(&st)) {
+      this->schedule_.set_now_index(st.now);
+      this->schedule_.set_next_index(st.next);
+      this->schedule_.set_current_ordinal(st.ordinal);
+    }
+    this->publish_profile_selects_();
+  }
 #ifdef USE_ESP32
   xTaskCreate(BatteryPlanner::task_main_, "bat_planner", TASK_STACK_BYTES, this, 1, &this->task_);
   if (this->task_ == nullptr)
@@ -42,6 +60,14 @@ void BatteryPlanner::dump_config() {
                 this->params_.horizon, this->params_.n_soc, 2 * this->params_.n_levels - 1,
                 this->params_.terminal_value, this->params_.wear_cost, this->params_.export_price_factor,
                 this->default_price_, YESNO(this->pv_forecast_ != nullptr));
+  if (!this->schedule_.empty()) {
+    ESP_LOGCONFIG(TAG, "  Price profiles (tariff day starts at %02u:%02u):", this->schedule_.day_start_minutes() / 60,
+                  this->schedule_.day_start_minutes() % 60);
+    for (size_t i = 0; i < this->schedule_.size(); i++) {
+      const auto &p = this->schedule_.profile(i);
+      ESP_LOGCONFIG(TAG, "    '%s': %u segment(s)", p.id.c_str(), (unsigned) p.segments.size());
+    }
+  }
   LOG_UPDATE_INTERVAL(this);
 }
 
@@ -81,6 +107,89 @@ void BatteryPlanner::set_load_forecast(const std::vector<float> &load_w, int32_t
   ESP_LOGD(TAG, "Received %u load values from %d", (unsigned) load_w.size(), (int) start_epoch);
 }
 
+void BatteryPlanner::add_price_profile(const std::string &id, const std::vector<float> &t) {
+  PriceProfile p;
+  p.id = id;
+  for (size_t i = 0; i + 2 < t.size(); i += 3)
+    p.segments.push_back({static_cast<uint16_t>(t[i]), static_cast<uint16_t>(t[i + 1]), t[i + 2]});
+  this->schedule_.add_profile(std::move(p));
+}
+
+std::string BatteryPlanner::get_profile_now_id() const {
+  return this->schedule_.empty() ? std::string() : this->schedule_.profile(this->schedule_.now_index()).id;
+}
+std::string BatteryPlanner::get_profile_next_id() const {
+  return this->schedule_.empty() ? std::string() : this->schedule_.profile(this->schedule_.next_index()).id;
+}
+
+bool BatteryPlanner::set_profile_now_index(size_t idx) {
+  if (idx >= this->schedule_.size())
+    return false;
+  if (idx != this->schedule_.now_index()) {  // no-op (no replan, no flash write) when unchanged
+    this->schedule_.set_now_index(idx);
+    ESP_LOGI(TAG, "Current price profile: %s", this->get_profile_now_id().c_str());
+    this->profiles_changed_();
+  }
+  return true;
+}
+
+bool BatteryPlanner::set_profile_next_index(size_t idx) {
+  if (idx >= this->schedule_.size())
+    return false;
+  if (idx != this->schedule_.next_index()) {
+    this->schedule_.set_next_index(idx);
+    ESP_LOGI(TAG, "Next price profile: %s", this->get_profile_next_id().c_str());
+    this->profiles_changed_();
+  }
+  return true;
+}
+
+bool BatteryPlanner::set_profile_now(const std::string &id) {
+  const int i = this->schedule_.index_of(id);
+  return i >= 0 && this->set_profile_now_index(static_cast<size_t>(i));
+}
+
+bool BatteryPlanner::set_profile_next(const std::string &id) {
+  const int i = this->schedule_.index_of(id);
+  return i >= 0 && this->set_profile_next_index(static_cast<size_t>(i));
+}
+
+void BatteryPlanner::profiles_changed_() {
+  this->forecast_dirty_ = true;  // replan with the new prices
+  this->save_profiles_();
+  this->publish_profile_selects_();
+}
+
+void BatteryPlanner::save_profiles_() {
+  ProfileState st = {};
+  st.now = static_cast<uint8_t>(this->schedule_.now_index());
+  st.next = static_cast<uint8_t>(this->schedule_.next_index());
+  st.ordinal = this->schedule_.current_ordinal();
+  this->schedule_pref_.save(&st);
+}
+
+void BatteryPlanner::publish_profile_selects_() {
+#ifdef USE_SELECT
+  if (this->schedule_.empty())
+    return;
+  if (this->profile_now_select_ != nullptr)
+    this->profile_now_select_->publish_state(this->get_profile_now_id());
+  if (this->profile_next_select_ != nullptr)
+    this->profile_next_select_->publish_state(this->get_profile_next_id());
+#endif
+}
+
+// Moves to the current tariff day: at the day boundary the "next" profile becomes the current one
+void BatteryPlanner::advance_schedule_(time_t now) {
+  if (this->schedule_.empty())
+    return;
+  if (this->schedule_.advance(now)) {
+    ESP_LOGI(TAG, "Tariff day changed: profile now '%s', next '%s'", this->get_profile_now_id().c_str(),
+             this->get_profile_next_id().c_str());
+    this->profiles_changed_();
+  }
+}
+
 // Index of the step containing t, clamped to the vector (values before the start use the first one,
 // values after the end repeat the last one)
 static float lookup_(const std::vector<float> &v, int32_t start, uint32_t step, time_t t, float fallback) {
@@ -96,7 +205,26 @@ static float lookup_(const std::vector<float> &v, int32_t start, uint32_t step, 
 }
 
 float BatteryPlanner::price_at_(time_t t) const {
-  return lookup_(this->prices_, this->prices_start_, this->step_s_, t, this->default_price_);
+  // 1. prices pushed by set_prices(), for the steps they cover
+  if (!this->prices_.empty()) {
+    const int64_t i = (static_cast<int64_t>(t) - this->prices_start_) / static_cast<int64_t>(this->step_s_);
+    const bool covered = t >= this->prices_start_ && i < static_cast<int64_t>(this->prices_.size());
+    if (covered) {
+      if (!std::isnan(this->prices_[i]))
+        return this->prices_[i];
+    } else if (this->schedule_.empty()) {
+      // no schedule: legacy behaviour, repeat the first / last pushed value outside the vector
+      return lookup_(this->prices_, this->prices_start_, this->step_s_, t, this->default_price_);
+    }
+  }
+  // 2. price profiles (price_schedule)
+  if (!this->schedule_.empty()) {
+    const float p = this->schedule_.price_at(t);
+    if (!std::isnan(p))
+      return p;
+  }
+  // 3. default price
+  return this->default_price_;
 }
 
 float BatteryPlanner::load_at_(time_t t) const {
@@ -179,6 +307,14 @@ void BatteryPlanner::update() {
     return;
   }
   const time_t now = ::time(nullptr);
+  this->advance_schedule_(now);
+#ifdef USE_SENSOR
+  if (this->current_price_sensor_ != nullptr) {
+    const float price = this->price_at_(now);
+    if (std::isnan(this->current_price_sensor_->state) || this->current_price_sensor_->state != price)
+      this->current_price_sensor_->publish_state(price);
+  }
+#endif
   // Household load = grid + PV - battery charge (all in W, signs as documented)
   const float load_kw = std::max(0.0f, (grid_w + pv_w - batt_w) / 1000.0f);
   this->last_load_kw_ = load_kw;

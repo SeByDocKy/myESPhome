@@ -1,0 +1,45 @@
+substitutions:
+  name: tempo
+
+esphome:
+  name: ${name}
+  friendly_name: ${name}
+
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: esp-idf
+
+logger:
+  level: DEBUG
+api:
+ota:
+  - platform: esphome
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+time:
+  - platform: sntp
+    timezone: Europe/Paris   # the Tempo day is a local (French) day
+
+external_components:
+  - source: github://SeByDocKy/myESPhome
+    components: [tempo]
+    refresh: always
+
+http_request:   # pulls the ESP-IDF HTTP client and the TLS certificate bundle
+
+# Colour of today and tomorrow only (no battery planner): useful for any automation in Home Assistant.
+tempo:
+  id: tempo_day
+  update_interval: 30min
+
+text_sensor:
+  - platform: tempo
+    today:
+      name: ${name}_today
+    tomorrow:
+      name: ${name}_tomorrow
+    status:
+      name: ${name}_status
