@@ -1,0 +1,167 @@
+substitutions:
+  name: batplanner
+
+esphome:
+  name: ${name}
+  friendly_name: ${name}
+
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: esp-idf
+
+logger:
+  level: DEBUG
+
+api:
+  actions:
+    # Prices in EUR/kWh, one value per 15 min step; the first one belongs to the step containing start_epoch
+    - action: set_prices
+      variables:
+        prices: float[]
+        start_epoch: int
+      then:
+        - lambda: id(planner)->set_prices(prices, start_epoch);
+    # Optional household load forecast in W, same convention (otherwise a daily profile is learned)
+    - action: set_load_forecast
+      variables:
+        load_w: float[]
+        start_epoch: int
+      then:
+        - lambda: id(planner)->set_load_forecast(load_w, start_epoch);
+
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+time:
+  - platform: sntp
+
+external_components:
+  - source: github://SeByDocKy/myESPhome
+    components: [battery_planner, solar_forecast, open_meteo]
+    refresh: always
+
+http_request:   # needed by open_meteo (ESP-IDF HTTP client + TLS bundle)
+
+# Replace these template sensors/outputs with the ones of your battery, inverter and meter.
+# Sign convention: battery power > 0 = charge, grid power > 0 = import.
+sensor:
+  - platform: template
+    id: batt_soc
+    name: ${name}_battery_soc
+    unit_of_measurement: "%"
+  - platform: template
+    id: batt_power
+    name: ${name}_battery_power
+    unit_of_measurement: W
+  - platform: template
+    id: pv_power
+    name: ${name}_pv_power
+    unit_of_measurement: W
+  - platform: template
+    id: grid_power
+    name: ${name}_grid_power
+    unit_of_measurement: W
+  - platform: battery_planner
+    planned_power:
+      name: ${name}_planned_power
+    expected_cost:
+      name: ${name}_expected_cost
+    compute_time:
+      name: ${name}_compute_time
+    load_power:
+      name: ${name}_load_power
+    charge_setpoint:
+      name: ${name}_charge_setpoint
+    discharge_setpoint:
+      name: ${name}_discharge_setpoint
+  - platform: solar_forecast
+    forecast_power:
+      name: ${name}_pv_forecast_power
+
+output:
+  - platform: template
+    id: charge_out
+    type: float
+    write_action:
+      - logger.log:
+          format: "charge level %.2f"
+          args: ["state"]
+  - platform: template
+    id: discharge_out
+    type: float
+    write_action:
+      - logger.log:
+          format: "discharge level %.2f"
+          args: ["state"]
+
+open_meteo:
+  id: om
+  latitude: 43.12
+  longitude: 5.93
+
+solar_forecast:
+  id: pv_forecast
+  providers: [om]
+  planes:
+    - name: south
+      kwp: 3.0
+      tilt: 30
+      azimuth: 180
+
+battery_planner:
+  id: planner
+  charge_output: charge_out
+  discharge_output: discharge_out
+  soc_sensor: batt_soc
+  battery_power_sensor: batt_power
+  pv_power_sensor: pv_power
+  grid_power_sensor: grid_power
+  pv_forecast: pv_forecast
+  capacity: 5.0            # kWh
+  max_charge_power: 2400   # W
+  max_discharge_power: 2400
+  soc_min: 10              # %
+  soc_max: 100
+  terminal_value: 0.10     # EUR/kWh
+  wear_cost: 0.02          # EUR/kWh
+  standby_power: 25        # W
+  default_price: 0.2001    # EUR/kWh, used until set_prices is called
+  update_interval: 10s     # control tick
+
+text_sensor:
+  - platform: battery_planner
+    status:
+      name: ${name}_status
+
+binary_sensor:
+  - platform: battery_planner
+    plan_valid:
+      name: ${name}_plan_valid
+
+number:
+  - platform: battery_planner
+    terminal_value:
+      name: ${name}_terminal_value
+    wear_cost:
+      name: ${name}_wear_cost
+    soc_min:
+      name: ${name}_soc_min
+    soc_max:
+      name: ${name}_soc_max
+
+select:
+  - platform: battery_planner
+    control_mode:
+      name: ${name}_control_mode
+
+switch:
+  - platform: battery_planner
+    enabled:
+      name: ${name}_enabled
+    allow_grid_charge:
+      name: ${name}_allow_grid_charge
