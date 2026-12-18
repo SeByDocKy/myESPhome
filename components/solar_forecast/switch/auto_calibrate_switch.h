@@ -3,13 +3,13 @@
 #include "esphome/components/switch/switch.h"
 #include "esphome/core/component.h"
 #include "esphome/core/helpers.h"
-#include "../open_meteo.h"
+#include "../solar_forecast_hub.h"
 
 namespace esphome {
-namespace open_meteo {
+namespace solar_forecast {
 
 /// Enables or disables the adaptive calibration of the PV model against measured production.
-class AutoCalibrateSwitch : public switch_::Switch, public Component, public Parented<OpenMeteoComponent> {
+class AutoCalibrateSwitch : public switch_::Switch, public Component, public Parented<SolarForecastHub> {
  public:
   void setup() override {
     bool v = this->get_initial_state_with_restore_mode().value_or(true);
@@ -26,5 +26,5 @@ class AutoCalibrateSwitch : public switch_::Switch, public Component, public Par
   }
 };
 
-}  // namespace open_meteo
+}  // namespace solar_forecast
 }  // namespace esphome

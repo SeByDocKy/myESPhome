@@ -1,0 +1,112 @@
+substitutions:
+  name: pvforecast
+
+esphome:
+  name: ${name}
+  friendly_name: ${name}
+
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: esp-idf
+
+logger:
+  level: DEBUG
+api:
+ota:
+  - platform: esphome
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+time:
+  - platform: sntp
+
+external_components:
+  - source: github://SeByDocKy/myESPhome
+    components: [open_meteo, solar_forecast]
+
+http_request:   # pulls the ESP-IDF HTTP client and the TLS certificate bundle
+
+sensor:
+  # Measured PV production (W): any source works (modbus, inverter component, shelly...)
+  - platform: template
+    id: pv_total_power
+    name: ${name}_pv_total_power
+    unit_of_measurement: W
+  - platform: template
+    id: pv_south_power
+    name: ${name}_pv_south_power
+    unit_of_measurement: W
+  # Diagnostics of the open_meteo provider
+  - platform: open_meteo
+    request_time:
+      name: ${name}_request_time
+  # Entities of the solar_forecast hub
+  - platform: solar_forecast
+    forecast_power:
+      name: ${name}_forecast_power
+    energy_remaining_today:
+      name: ${name}_energy_remaining_today
+    energy_tomorrow:
+      name: ${name}_energy_tomorrow
+    calibration_factor:
+      name: ${name}_calibration_factor
+    forecast_age:
+      name: ${name}_forecast_age
+    plane_power:
+      - plane: south
+        name: ${name}_forecast_south
+      - plane: west
+        name: ${name}_forecast_west
+
+# Provider: only fetches, the planes are defined in the hub
+open_meteo:
+  id: om
+  latitude: 43.12
+  longitude: 5.93
+  update_interval: 15min
+
+solar_forecast:
+  id: pv_forecast
+  providers: [om]
+  efficiency: 0.93
+  auto_calibrate: true
+  total_power_sensor: pv_total_power
+  max_power: 3000
+  planes:
+    - name: south
+      kwp: 1.8
+      tilt: 30
+      azimuth: 180
+      max_power: 1600
+      power_sensor: pv_south_power
+    - name: west
+      kwp: 1.2
+      tilt: 20
+      azimuth: 270
+
+text_sensor:
+  - platform: open_meteo
+    status:
+      name: ${name}_provider_status
+  - platform: solar_forecast
+    status:
+      name: ${name}_status
+    active_provider:
+      name: ${name}_active_provider
+
+binary_sensor:
+  - platform: solar_forecast
+    forecast_valid:
+      name: ${name}_forecast_valid
+
+number:
+  - platform: solar_forecast
+    efficiency:
+      name: ${name}_efficiency
+
+switch:
+  - platform: solar_forecast
+    auto_calibrate:
+      name: ${name}_auto_calibrate

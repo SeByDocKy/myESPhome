@@ -4,13 +4,13 @@
 #include "esphome/core/component.h"
 #include "esphome/core/helpers.h"
 #include "esphome/core/preferences.h"
-#include "../open_meteo.h"
+#include "../solar_forecast_hub.h"
 
 namespace esphome {
-namespace open_meteo {
+namespace solar_forecast {
 
 /// Overall system efficiency (performance ratio) applied on top of the irradiance-based PV model.
-class EfficiencyNumber : public number::Number, public Component, public Parented<OpenMeteoComponent> {
+class EfficiencyNumber : public number::Number, public Component, public Parented<SolarForecastHub> {
  public:
   void setup() override {
     this->pref_ = this->make_entity_preference<float>();
@@ -31,5 +31,5 @@ class EfficiencyNumber : public number::Number, public Component, public Parente
   ESPPreferenceObject pref_;
 };
 
-}  // namespace open_meteo
+}  // namespace solar_forecast
 }  // namespace esphome
