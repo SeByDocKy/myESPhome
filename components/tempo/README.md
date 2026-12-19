@@ -26,7 +26,7 @@ matching price profiles by itself.
 ```yaml
 external_components:
   - source: github://SeByDocKy/myESPhome
-    components: [tempo, battery_planner, solar_forecast, open_meteo]   # battery_planner & co only if used
+    components: [tempo, battery_planner, solar_forecast, open_weather]   # battery_planner & co only if used
 
 http_request:
 

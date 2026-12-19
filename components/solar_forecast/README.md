@@ -1,12 +1,12 @@
 # solar_forecast
 
-Hub that turns one or more **forecast providers** (`open_meteo`, later `forecast_solar`, ...) into a single,
+Hub that turns one or more **forecast providers** (`open_weather`, later `forecast_solar`, ...) into a single,
 provider-independent PV forecast. It owns the PV planes, merges the providers with an automatic fallback,
 calibrates the model against your measured production and publishes the entities. Consumers such as
 `battery_planner` only need the hub's id (`pv_forecast: <id>`).
 
 ```
-open_meteo ──┐
+open_weather ──┐
 forecast_solar ──┼──▶ solar_forecast (hub) ──▶ battery_planner
 (any provider) ──┘      planes, fallback, calibration, entities
 ```
@@ -16,13 +16,13 @@ forecast_solar ──┼──▶ solar_forecast (hub) ──▶ battery_planner
 ```yaml
 external_components:
   - source: github://SeByDocKy/myESPhome
-    components: [open_meteo, solar_forecast]
+    components: [open_weather, solar_forecast]
 ```
 
 ## Configuration
 
 ```yaml
-open_meteo:
+open_weather:
   id: om
   latitude: 43.12
   longitude: 5.93
@@ -137,7 +137,7 @@ if (fc->is_forecast_valid()) {
 A provider inherits `solar_forecast::SolarProvider`, reads the plane list with `planes()` and calls
 `submit(ProviderResult&&)` from the main loop: one raw power vector (W per step, before efficiency and
 calibration) and the start epoch per plane, the step in seconds and `ok`/`error`. Slow work (HTTP) should run in
-its own task. See `open_meteo` for a complete example. Unit tests of the hub's maths:
+its own task. See `open_weather` for a complete example. Unit tests of the hub's maths:
 `test_forecast_math.cpp`.
 
 ## Test configuration

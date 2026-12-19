@@ -1,4 +1,4 @@
-# open_meteo
+# open_weather
 
 Forecast **provider** for the [`solar_forecast`](../solar_forecast/README.md) hub. It fetches the global tilted
 irradiance of every PV plane of the hub from [Open-Meteo](https://open-meteo.com/) (no API key) and converts it to
@@ -26,7 +26,7 @@ summation and all the user-facing entities belong to the hub.
 ```yaml
 external_components:
   - source: github://SeByDocKy/myESPhome
-    components: [open_meteo, solar_forecast]
+    components: [open_weather, solar_forecast]
 
 http_request:   # makes ESPHome include the ESP-IDF HTTP client and the TLS certificate bundle
 
@@ -37,7 +37,7 @@ time:
 ## Configuration
 
 ```yaml
-open_meteo:
+open_weather:
   id: om
   latitude: 43.12
   longitude: 5.93
@@ -83,7 +83,7 @@ converted to Open-Meteo's convention (0 = S, -90 = E, 90 = W) internally.
 
 ## Test configuration
 
-See `test_open_meteo_default.yaml`.
+See `test_open_weather_default.yaml`.
 
 ## License
 

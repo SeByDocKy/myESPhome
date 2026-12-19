@@ -10,7 +10,7 @@
 #include "pv_model.h"
 
 namespace esphome {
-namespace open_meteo {
+namespace open_weather {
 
 struct ParsedPlane {
   std::vector<float> raw;  // W per step, efficiency = 1, calibration = 1
@@ -19,7 +19,7 @@ struct ParsedPlane {
 };
 
 /// Returns true on success; on failure `error` says why.
-inline bool parse_open_meteo(const std::string &body, float kwp, ParsedPlane &out, std::string &error) {
+inline bool parse_open_weather(const std::string &body, float kwp, ParsedPlane &out, std::string &error) {
   JsonDocument doc;
   if (deserializeJson(doc, body)) {
     error = "invalid JSON";
@@ -62,5 +62,5 @@ inline bool parse_open_meteo(const std::string &body, float kwp, ParsedPlane &ou
   return true;
 }
 
-}  // namespace open_meteo
+}  // namespace open_weather
 }  // namespace esphome

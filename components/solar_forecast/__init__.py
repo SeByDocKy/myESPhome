@@ -1,6 +1,6 @@
 """solar_forecast hub: PV planes, provider fallback, calibration and entities.
 
-Providers (open_meteo, forecast_solar, ...) only fetch the raw power of each plane;
+Providers (open_weather, forecast_solar, ...) only fetch the raw power of each plane;
 the hub merges them and exposes one provider-independent forecast.
 """
 import esphome.codegen as cg

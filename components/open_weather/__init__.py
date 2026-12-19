@@ -8,18 +8,18 @@ CODEOWNERS = ["@SeByDocKy"]
 DEPENDENCIES = ["http_request"]
 AUTO_LOAD = ["json", "solar_forecast"]
 
-CONF_OPEN_METEO_ID = "open_meteo_id"
+CONF_OPEN_WEATHER_ID = "open_weather_id"
 CONF_FORECAST_STEPS = "forecast_steps"
 CONF_INTERVAL_END_TIMESTAMPS = "interval_end_timestamps"
 
-open_meteo_ns = cg.esphome_ns.namespace("open_meteo")
-OpenMeteoComponent = open_meteo_ns.class_("OpenMeteoComponent", cg.PollingComponent, solar_forecast.SolarProvider)
+open_weather_ns = cg.esphome_ns.namespace("open_weather")
+OpenWeatherComponent = open_weather_ns.class_("OpenWeatherComponent", cg.PollingComponent, solar_forecast.SolarProvider)
 
 CONFIG_SCHEMA = cv.All(
     cv.only_with_framework("esp-idf"),
     cv.Schema(
         {
-            cv.GenerateID(): cv.declare_id(OpenMeteoComponent),
+            cv.GenerateID(): cv.declare_id(OpenWeatherComponent),
             cv.Required(CONF_LATITUDE): cv.float_range(min=-90, max=90),
             cv.Required(CONF_LONGITUDE): cv.float_range(min=-180, max=180),
             cv.Optional(CONF_FORECAST_STEPS, default=192): cv.int_range(min=8, max=384),

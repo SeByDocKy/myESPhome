@@ -34,7 +34,7 @@ single precision.
 ```yaml
 external_components:
   - source: github://SeByDocKy/myESPhome
-    components: [battery_planner, solar_forecast, open_meteo, tempo]   # tempo only for Tempo contracts
+    components: [battery_planner, solar_forecast, open_weather, tempo]   # tempo only for Tempo contracts
 ```
 
 ## Conventions

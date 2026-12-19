@@ -4,7 +4,7 @@
 #include <cmath>
 
 namespace esphome {
-namespace open_meteo {
+namespace open_weather {
 namespace pv_model {
 
 constexpr float GAMMA_PMAX = -0.004f;  // power temperature coefficient (1/K), crystalline silicon
@@ -12,7 +12,7 @@ constexpr float FAIMAN_U0 = 25.0f;     // W/(m2 K)
 constexpr float FAIMAN_U1 = 6.84f;     // W s/(m3 K)
 
 /// Compass azimuth (0 = N, 90 = E, 180 = S, 270 = W) -> Open-Meteo azimuth (0 = S, -90 = E, 90 = W, +-180 = N).
-inline float azimuth_to_open_meteo(float compass) {
+inline float azimuth_to_open_weather(float compass) {
   float a = std::fmod(compass - 180.0f, 360.0f);
   if (a > 180.0f)
     a -= 360.0f;
@@ -36,5 +36,5 @@ inline float raw_power_w(float kwp, float g_wm2, float t_amb, float wind_ms) {
 }
 
 }  // namespace pv_model
-}  // namespace open_meteo
+}  // namespace open_weather
 }  // namespace esphome

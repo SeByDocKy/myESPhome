@@ -18,22 +18,22 @@
 #include <freertos/task.h>
 #endif
 
-#include "open_meteo_parse.h"
+#include "open_weather_parse.h"
 #include "pv_model.h"
 
 namespace esphome {
-namespace open_meteo {
+namespace open_weather {
 
 /// Forecast provider: fetches the tilted-plane irradiance of every plane of the hub from Open-Meteo
 /// in a background FreeRTOS task and converts it to raw DC power.
-class OpenMeteoComponent : public PollingComponent, public solar_forecast::SolarProvider {
+class OpenWeatherComponent : public PollingComponent, public solar_forecast::SolarProvider {
  public:
   void setup() override;
   void loop() override;
   void update() override;
   void dump_config() override;
   float get_setup_priority() const override { return setup_priority::AFTER_WIFI; }
-  const char *get_provider_name() const override { return "open_meteo"; }
+  const char *get_provider_name() const override { return "open_weather"; }
 
   void set_latitude(float v) { this->latitude_ = v; }
   void set_longitude(float v) { this->longitude_ = v; }
@@ -74,5 +74,5 @@ class OpenMeteoComponent : public PollingComponent, public solar_forecast::Solar
 #endif
 };
 
-}  // namespace open_meteo
+}  // namespace open_weather
 }  // namespace esphome

@@ -36,7 +36,7 @@ struct ProviderResult {
 
 class SolarForecastHub;
 
-/// Base class of the forecast fetchers (open_meteo, forecast_solar, ...).
+/// Base class of the forecast fetchers (open_weather, forecast_solar, ...).
 /// A provider is listed in the hub's `providers:` (priority order). It reads the plane list
 /// with planes() and delivers its results with submit(), always from the main loop.
 class SolarProvider {

@@ -43,10 +43,10 @@ time:
 
 external_components:
   - source: github://SeByDocKy/myESPhome
-    components: [battery_planner, solar_forecast, open_meteo, tempo]
+    components: [battery_planner, solar_forecast, open_weather, tempo]
     refresh: always
 
-http_request:   # needed by open_meteo (ESP-IDF HTTP client + TLS bundle)
+http_request:   # needed by open_weather (ESP-IDF HTTP client + TLS bundle)
 
 # Replace these template sensors/outputs with the ones of your battery, inverter and meter.
 # Sign convention: battery power > 0 = charge, grid power > 0 = import.
@@ -102,7 +102,7 @@ output:
           format: "discharge level %.2f"
           args: ["state"]
 
-open_meteo:
+open_weather:
   id: om
   latitude: 43.12
   longitude: 5.93

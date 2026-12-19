@@ -1,4 +1,4 @@
-#include "open_meteo.h"
+#include "open_weather.h"
 #include "esphome/core/hal.h"
 #include "esphome/core/log.h"
 #ifdef USE_ESP32
@@ -10,24 +10,24 @@
 #include <ctime>
 
 namespace esphome {
-namespace open_meteo {
+namespace open_weather {
 
-static const char *const TAG = "open_meteo";
+static const char *const TAG = "open_weather";
 static const size_t MAX_BODY = 48 * 1024;  // 192 steps x 3 variables is about 8 kB; refuse anything bigger
 static const uint32_t HTTP_TIMEOUT_MS = 8000;
 static const uint32_t TASK_STACK_BYTES = 12288;  // TLS handshake + JSON parsing
 
 static bool time_valid_() { return ::time(nullptr) > 1700000000; }
 
-void OpenMeteoComponent::setup() {
+void OpenWeatherComponent::setup() {
 #ifdef USE_ESP32
-  xTaskCreate(OpenMeteoComponent::task_main_, "open_meteo", TASK_STACK_BYTES, this, 1, &this->task_);
+  xTaskCreate(OpenWeatherComponent::task_main_, "open_weather", TASK_STACK_BYTES, this, 1, &this->task_);
   if (this->task_ == nullptr)
     ESP_LOGE(TAG, "Could not create the background task");
 #endif
 }
 
-void OpenMeteoComponent::dump_config() {
+void OpenWeatherComponent::dump_config() {
   ESP_LOGCONFIG(TAG,
                 "Open-Meteo forecast provider:\n"
                 "  Latitude/longitude: %.4f, %.4f\n"
@@ -37,7 +37,7 @@ void OpenMeteoComponent::dump_config() {
   ESP_LOGCONFIG(TAG, "  Attached to a solar_forecast hub: %s", YESNO(this->hub_ != nullptr));
 }
 
-void OpenMeteoComponent::set_status_(const std::string &s) {
+void OpenWeatherComponent::set_status_(const std::string &s) {
   if (s == this->status_)
     return;
   this->status_ = s;
@@ -48,7 +48,7 @@ void OpenMeteoComponent::set_status_(const std::string &s) {
 #endif
 }
 
-void OpenMeteoComponent::update() {
+void OpenWeatherComponent::update() {
   if (this->hub_ == nullptr) {
     this->set_status_("not attached to a solar_forecast hub");
     return;
@@ -75,7 +75,7 @@ void OpenMeteoComponent::update() {
 #endif
 }
 
-void OpenMeteoComponent::loop() {
+void OpenWeatherComponent::loop() {
   if (!this->done_.load())
     return;
   solar_forecast::ProviderResult r;
@@ -97,19 +97,19 @@ void OpenMeteoComponent::loop() {
 }
 
 #ifdef USE_ESP32
-void OpenMeteoComponent::task_main_(void *arg) {
-  auto *self = static_cast<OpenMeteoComponent *>(arg);
+void OpenWeatherComponent::task_main_(void *arg) {
+  auto *self = static_cast<OpenWeatherComponent *>(arg);
   for (;;) {
     ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
     self->run_cycle_(self->job_planes_);
   }
 }
 #else
-void OpenMeteoComponent::task_main_(void *) {}
+void OpenWeatherComponent::task_main_(void *) {}
 #endif
 
 // Runs in the background task: never touches entities, the hub or the component's other state.
-void OpenMeteoComponent::run_cycle_(std::vector<solar_forecast::PlaneSpec> planes) {
+void OpenWeatherComponent::run_cycle_(std::vector<solar_forecast::PlaneSpec> planes) {
   const uint32_t t_start = millis();
   solar_forecast::ProviderResult res;
   res.ok = true;
@@ -158,7 +158,7 @@ static esp_err_t http_event_(esp_http_client_event_t *evt) {
 }
 #endif
 
-bool OpenMeteoComponent::fetch_plane_(const solar_forecast::PlaneSpec &pl, ParsedPlane &out, std::string &error) {
+bool OpenWeatherComponent::fetch_plane_(const solar_forecast::PlaneSpec &pl, ParsedPlane &out, std::string &error) {
 #ifdef USE_ESP32
   char url[512];
   snprintf(url, sizeof(url),
@@ -166,7 +166,7 @@ bool OpenMeteoComponent::fetch_plane_(const solar_forecast::PlaneSpec &pl, Parse
            "&minutely_15=temperature_2m,wind_speed_10m,global_tilted_irradiance"
            "&tilt=%.1f&azimuth=%.1f&wind_speed_unit=ms&timeformat=unixtime"
            "&forecast_minutely_15=%u&past_minutely_15=0",
-           this->latitude_, this->longitude_, pl.tilt, pv_model::azimuth_to_open_meteo(pl.azimuth), this->steps_);
+           this->latitude_, this->longitude_, pl.tilt, pv_model::azimuth_to_open_weather(pl.azimuth), this->steps_);
   ESP_LOGD(TAG, "GET %s", url);
 
   HttpBody body;
@@ -199,7 +199,7 @@ bool OpenMeteoComponent::fetch_plane_(const solar_forecast::PlaneSpec &pl, Parse
     return false;
   }
   ESP_LOGV(TAG, "Plane '%s': %u bytes received", pl.name.c_str(), (unsigned) body.data.size());
-  return parse_open_meteo(body.data, pl.kwp, out, error);
+  return parse_open_weather(body.data, pl.kwp, out, error);
 #else
   error = "ESP-IDF only";
   return false;
@@ -207,5 +207,5 @@ bool OpenMeteoComponent::fetch_plane_(const solar_forecast::PlaneSpec &pl, Parse
 }
 
 
-}  // namespace open_meteo
+}  // namespace open_weather
 }  // namespace esphome

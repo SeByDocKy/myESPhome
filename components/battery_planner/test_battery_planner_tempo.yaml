@@ -47,10 +47,10 @@ time:
 
 external_components:
   - source: github://SeByDocKy/myESPhome
-    components: [battery_planner, solar_forecast, open_meteo, tempo]
+    components: [battery_planner, solar_forecast, open_weather, tempo]
     refresh: always
 
-http_request:   # needed by open_meteo (ESP-IDF HTTP client + TLS bundle)
+http_request:   # needed by open_weather (ESP-IDF HTTP client + TLS bundle)
 
 # Fake measurements for testing without hardware: the four template numbers below are editable from
 # Home Assistant (or the ESP web UI) and feed the template sensors the planner reads.
@@ -116,7 +116,7 @@ output:
           format: "discharge level %.2f"
           args: ["state"]
 
-open_meteo:
+open_weather:
   id: om
   latitude: 43.12
   longitude: 5.93

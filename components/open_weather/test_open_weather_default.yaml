@@ -24,7 +24,7 @@ time:
 
 external_components:
   - source: github://SeByDocKy/myESPhome
-    components: [open_meteo, solar_forecast]
+    components: [open_weather, solar_forecast]
 
 http_request:   # pulls the ESP-IDF HTTP client and the TLS certificate bundle
 
@@ -38,8 +38,8 @@ sensor:
     id: pv_south_power
     name: ${name}_pv_south_power
     unit_of_measurement: W
-  # Diagnostics of the open_meteo provider
-  - platform: open_meteo
+  # Diagnostics of the open_weather provider
+  - platform: open_weather
     request_time:
       name: ${name}_request_time
   # Entities of the solar_forecast hub
@@ -61,7 +61,7 @@ sensor:
         name: ${name}_forecast_west
 
 # Provider: only fetches, the planes are defined in the hub
-open_meteo:
+open_weather:
   id: om
   latitude: 43.12
   longitude: 5.93
@@ -87,7 +87,7 @@ solar_forecast:
       azimuth: 270
 
 text_sensor:
-  - platform: open_meteo
+  - platform: open_weather
     status:
       name: ${name}_provider_status
   - platform: solar_forecast
