@@ -79,9 +79,18 @@ void TempoComponent::publish_() {
 // Selects the price profiles of the planner that match the colours. The tariff day of Tempo starts at
 // the planner's tariff_day_start (06:00): from then on "now" is today's colour and "next" tomorrow's;
 // before it, the current tariff day is still yesterday's (the planner keeps its profile) and "next" is today's.
+void TempoComponent::set_follow(bool v) {
+  if (v == this->follow_)
+    return;
+  this->follow_ = v;
+  ESP_LOGD(TAG, "Follow Tempo: %s", v ? "on" : "off");
+  if (v && time_valid_())
+    this->apply_to_planner_(::time(nullptr));  // catch up with the colours already known
+}
+
 void TempoComponent::apply_to_planner_(time_t now) {
 #ifdef USE_TEMPO_PLANNER
-  if (this->planner_ == nullptr || !this->planner_->has_price_schedule())
+  if (!this->follow_ || this->planner_ == nullptr || !this->planner_->has_price_schedule())
     return;
   struct tm tm;
   if (localtime_r(&now, &tm) == nullptr)

@@ -53,6 +53,10 @@ class TempoComponent : public PollingComponent {
   void set_status_text_sensor(text_sensor::TextSensor *t) { this->status_sensor_ = t; }
 #endif
 
+  /// When false the colours are still read and published but the planner's profiles are not touched.
+  void set_follow(bool v);
+  bool get_follow() const { return this->follow_; }
+
   Color get_today() const { return this->today_color_; }
   Color get_tomorrow() const { return this->tomorrow_color_; }
 
@@ -73,6 +77,7 @@ class TempoComponent : public PollingComponent {
   void publish_();
   void set_status_(const std::string &s);
 
+  bool follow_{true};
   std::string base_url_;
   std::string today_date_, tomorrow_date_;  // dates the cached colours belong to
   Color today_color_{Color::UNKNOWN}, tomorrow_color_{Color::UNKNOWN};

@@ -98,6 +98,12 @@ Without `planner` / `profiles` the component only publishes the colours (useful 
 | `tomorrow` | `blue`, `white`, `red` or `unknown` (until RTE has announced it, usually during the morning). |
 | `status` | `ok`, `ok (tomorrow not announced yet)`, `waiting for time`, `today's colour not available`, `update failed: <reason>`. |
 
+### Switches
+
+| Key | Default | Description |
+|---|---|---|
+| `follow_tempo` | on (restored after a reboot) | On: the colours select the price profiles of the planner. Off: the planner's profiles are left alone, so you can pick them with its `price_profile` / `price_profile_next` selects (e.g. to simulate a red day) without recompiling. The colours are still read and published. Turning it back on applies the colours at once. Only meaningful when `planner` and `profiles` are set. |
+
 ## Tests
 
 * `test_tempo_parse.cpp`: host test of the parser. Build:

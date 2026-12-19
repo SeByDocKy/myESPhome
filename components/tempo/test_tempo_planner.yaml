@@ -195,6 +195,9 @@ select:
       name: ${name}_price_profile_next
 
 switch:
+  - platform: tempo
+    follow_tempo:          # on: Tempo colours select the price profiles; off: fixed profiles (selects below)
+      name: ${name}_follow_tempo
   - platform: battery_planner
     enabled:
       name: ${name}_enabled
