@@ -52,25 +52,35 @@ external_components:
 
 http_request:   # needed by open_meteo (ESP-IDF HTTP client + TLS bundle)
 
-# Replace these template sensors/outputs with the ones of your battery, inverter and meter.
+# Fake measurements for testing without hardware: the four template numbers below are editable from
+# Home Assistant (or the ESP web UI) and feed the template sensors the planner reads.
+# Replace them with the real sensors of your battery, inverter and meter in a real setup.
 # Sign convention: battery power > 0 = charge, grid power > 0 = import.
 sensor:
   - platform: template
     id: batt_soc
     name: ${name}_battery_soc
     unit_of_measurement: "%"
+    update_interval: 5s
+    lambda: return id(fake_soc).state;
   - platform: template
     id: batt_power
     name: ${name}_battery_power
     unit_of_measurement: W
+    update_interval: 5s
+    lambda: return id(fake_batt_power).state;
   - platform: template
     id: pv_power
     name: ${name}_pv_power
     unit_of_measurement: W
+    update_interval: 5s
+    lambda: return id(fake_pv_power).state;
   - platform: template
     id: grid_power
     name: ${name}_grid_power
     unit_of_measurement: W
+    update_interval: 5s
+    lambda: return id(fake_grid_power).state;
   - platform: battery_planner
     planned_power:
       name: ${name}_planned_power
@@ -179,6 +189,50 @@ binary_sensor:
       name: ${name}_plan_valid
 
 number:
+  # Fake measurements (see above)
+  - platform: template
+    id: fake_soc
+    name: ${name}_fake_soc
+    unit_of_measurement: "%"
+    optimistic: true
+    restore_value: true
+    initial_value: 50
+    min_value: 0
+    max_value: 100
+    step: 1
+  - platform: template
+    id: fake_batt_power
+    name: ${name}_fake_battery_power
+    unit_of_measurement: W
+    optimistic: true
+    restore_value: true
+    initial_value: 0
+    min_value: -5000
+    max_value: 5000
+    step: 10
+    mode: box
+  - platform: template
+    id: fake_pv_power
+    name: ${name}_fake_pv_power
+    unit_of_measurement: W
+    optimistic: true
+    restore_value: true
+    initial_value: 0
+    min_value: 0
+    max_value: 10000
+    step: 10
+    mode: box
+  - platform: template
+    id: fake_grid_power
+    name: ${name}_fake_grid_power
+    unit_of_measurement: W
+    optimistic: true
+    restore_value: true
+    initial_value: 300
+    min_value: -10000
+    max_value: 10000
+    step: 10
+    mode: box
   - platform: battery_planner
     terminal_value:
       name: ${name}_terminal_value
