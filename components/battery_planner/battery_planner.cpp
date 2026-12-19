@@ -56,13 +56,13 @@ void BatteryPlanner::dump_config() {
                 "  Terminal value: %.3f EUR/kWh, wear cost: %.3f EUR/kWh, export price ratio: %.2f\n"
                 "  Default price: %.4f EUR/kWh, PV forecast: %s",
                 this->params_.capacity_kwh, this->params_.p_max_c_kw * 1000, this->params_.p_max_d_kw * 1000,
-                this->params_.soc_min * 100, this->params_.soc_max * 100, this->params_.standby_w, this->step_s_,
+                this->params_.soc_min * 100, this->params_.soc_max * 100, this->params_.standby_w, (unsigned) this->step_s_,
                 this->params_.horizon, this->params_.n_soc, 2 * this->params_.n_levels - 1,
                 this->params_.terminal_value, this->params_.wear_cost, this->params_.export_price_factor,
                 this->default_price_, YESNO(this->pv_forecast_ != nullptr));
   if (!this->schedule_.empty()) {
-    ESP_LOGCONFIG(TAG, "  Price profiles (tariff day starts at %02u:%02u):", this->schedule_.day_start_minutes() / 60,
-                  this->schedule_.day_start_minutes() % 60);
+    ESP_LOGCONFIG(TAG, "  Price profiles (tariff day starts at %02u:%02u):", (unsigned) (this->schedule_.day_start_minutes() / 60),
+                  (unsigned) (this->schedule_.day_start_minutes() % 60));
     for (size_t i = 0; i < this->schedule_.size(); i++) {
       const auto &p = this->schedule_.profile(i);
       ESP_LOGCONFIG(TAG, "    '%s': %u segment(s)", p.id.c_str(), (unsigned) p.segments.size());

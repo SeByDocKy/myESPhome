@@ -33,7 +33,7 @@ void OpenWeatherComponent::dump_config() {
                 "  Latitude/longitude: %.4f, %.4f\n"
                 "  Steps requested: %u\n"
                 "  Timestamps mark the interval end: %s",
-                this->latitude_, this->longitude_, this->steps_, YESNO(this->interval_end_));
+                this->latitude_, this->longitude_, (unsigned) this->steps_, YESNO(this->interval_end_));
   ESP_LOGCONFIG(TAG, "  Attached to a solar_forecast hub: %s", YESNO(this->hub_ != nullptr));
 }
 
