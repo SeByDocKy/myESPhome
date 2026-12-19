@@ -17,7 +17,7 @@ single precision.
   disconnected or with log-only template outputs (see `test_battery_planner_default.yaml`).
 * The price profiles and their rollover are unit-tested on a PC; the hub integration (persistence, selects,
   `current_price`) has only been validated by `esphome config`, code generation and a host syntax check.
-* Not included yet: battery-specific efficiency curves in YAML (defaults of the simulator are used), state-of-health
+* Not included yet: state-of-health
   tracking, persistence of the learned load profile across reboots, `max_injection_power`.
 
 ## Requirements
@@ -127,6 +127,9 @@ it) or `default_price`. The prices in the examples are placeholders: use your co
 | `soc_min`, `soc_max` | `10`, `100` | SoC window (%); adjustable at runtime with the numbers. |
 | `terminal_value` | `0.10` | Value (EUR/kWh) of the energy above `soc_min` at the end of the horizon. |
 | `wear_cost` | `0.02` | Cost (EUR/kWh) of energy through the battery (charge + discharge). |
+| `eta_charge_min`, `eta_charge_span` | `0.72`, `0.22` | Charge efficiency curve `eta(P) = eta_charge_min + eta_charge_span * (P / max_charge_power)^eta_exponent`: `eta_charge_min` at very low power, `eta_charge_min + eta_charge_span` at full power. The sum must not exceed 1. |
+| `eta_discharge_min`, `eta_discharge_span` | `0.70`, `0.23` | Same for the discharge efficiency, relative to `max_discharge_power`. |
+| `eta_exponent` | `0.35` | Shape of both curves (0.05 to 2): the smaller it is, the faster the efficiency rises with the power. |
 | `standby_power` | `25` | Battery own consumption (W). |
 | `export_price_ratio` | `0` | Value of an exported kWh as a fraction of the price (0 = exports are worth nothing). |
 | `step` | `15min` | Planning step; at least 1 min and a divisor of 24 h. |

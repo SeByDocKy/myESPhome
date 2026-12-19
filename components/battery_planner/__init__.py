@@ -32,6 +32,11 @@ CONF_SOC_MAX = "soc_max"
 CONF_TERMINAL_VALUE = "terminal_value"
 CONF_WEAR_COST = "wear_cost"
 CONF_STANDBY_POWER = "standby_power"
+CONF_ETA_CHARGE_MIN = "eta_charge_min"
+CONF_ETA_CHARGE_SPAN = "eta_charge_span"
+CONF_ETA_DISCHARGE_MIN = "eta_discharge_min"
+CONF_ETA_DISCHARGE_SPAN = "eta_discharge_span"
+CONF_ETA_EXPONENT = "eta_exponent"
 CONF_EXPORT_PRICE_RATIO = "export_price_ratio"
 CONF_STEP = "step"
 CONF_HORIZON_STEPS = "horizon_steps"
@@ -122,6 +127,10 @@ def _validate_schedule(profiles):
 def _validate(config):
     if config[CONF_SOC_MIN] + 5 > config[CONF_SOC_MAX]:
         raise cv.Invalid("soc_max must be at least 5 points above soc_min")
+    for kind in ("charge", "discharge"):
+        lo, span = config[f"eta_{kind}_min"], config[f"eta_{kind}_span"]
+        if lo + span > 1.0:
+            raise cv.Invalid(f"eta_{kind}_min + eta_{kind}_span must not exceed 1.0 (got {lo + span:.2f})")
     return config
 
 
@@ -144,6 +153,11 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_TERMINAL_VALUE, default=0.10): cv.float_range(min=0, max=1),
             cv.Optional(CONF_WEAR_COST, default=0.02): cv.float_range(min=0, max=1),
             cv.Optional(CONF_STANDBY_POWER, default=25): cv.float_range(min=0, max=500),
+            cv.Optional(CONF_ETA_CHARGE_MIN, default=0.72): cv.float_range(min=0.3, max=1.0),
+            cv.Optional(CONF_ETA_CHARGE_SPAN, default=0.22): cv.float_range(min=0.0, max=0.7),
+            cv.Optional(CONF_ETA_DISCHARGE_MIN, default=0.70): cv.float_range(min=0.3, max=1.0),
+            cv.Optional(CONF_ETA_DISCHARGE_SPAN, default=0.23): cv.float_range(min=0.0, max=0.7),
+            cv.Optional(CONF_ETA_EXPONENT, default=0.35): cv.float_range(min=0.05, max=2.0),
             cv.Optional(CONF_EXPORT_PRICE_RATIO, default=0.0): cv.float_range(min=0, max=1),
             cv.Optional(CONF_STEP, default="15min"): _validate_step,
             cv.Optional(CONF_HORIZON_STEPS, default=96): cv.int_range(min=8, max=288),
@@ -206,6 +220,9 @@ async def to_code(config):
     cg.add(var.set_terminal_value(config[CONF_TERMINAL_VALUE]))
     cg.add(var.set_wear_cost(config[CONF_WEAR_COST]))
     cg.add(var.set_standby_power(config[CONF_STANDBY_POWER]))
+    cg.add(var.set_efficiency_charge(config[CONF_ETA_CHARGE_MIN], config[CONF_ETA_CHARGE_SPAN]))
+    cg.add(var.set_efficiency_discharge(config[CONF_ETA_DISCHARGE_MIN], config[CONF_ETA_DISCHARGE_SPAN]))
+    cg.add(var.set_efficiency_exponent(config[CONF_ETA_EXPONENT]))
     cg.add(var.set_export_price_ratio(config[CONF_EXPORT_PRICE_RATIO]))
     cg.add(var.set_step_seconds(int(config[CONF_STEP].total_seconds)))
     cg.add(var.set_horizon_steps(config[CONF_HORIZON_STEPS]))

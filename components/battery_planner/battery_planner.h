@@ -64,6 +64,15 @@ class BatteryPlanner : public PollingComponent {
   void set_max_charge_power(float w) { this->params_.p_max_c_kw = w / 1000.0f; }
   void set_max_discharge_power(float w) { this->params_.p_max_d_kw = w / 1000.0f; }
   void set_standby_power(float w) { this->params_.standby_w = w; }
+  void set_efficiency_charge(float eta_min, float span) {
+    this->params_.eta_c_min = eta_min;
+    this->params_.eta_c_span = span;
+  }
+  void set_efficiency_discharge(float eta_min, float span) {
+    this->params_.eta_d_min = eta_min;
+    this->params_.eta_d_span = span;
+  }
+  void set_efficiency_exponent(float e) { this->params_.eta_exp = e; }
   void set_export_price_ratio(float r) { this->params_.export_price_factor = r; }
   void set_horizon_steps(int n) { this->params_.horizon = n; }
   void set_step_seconds(uint32_t s) { this->step_s_ = s; this->params_.dt_h = s / 3600.0f; }

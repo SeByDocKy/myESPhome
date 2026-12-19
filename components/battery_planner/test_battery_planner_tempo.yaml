@@ -146,6 +146,13 @@ battery_planner:
   soc_max: 100
   terminal_value: 0.10     # EUR/kWh
   wear_cost: 0.02          # EUR/kWh
+  # Efficiency curves (optional, defaults shown): eta(P) = min + span * (P / Pmax)^eta_exponent,
+  # i.e. min at very low power and min + span at full power. Fit them to your battery + inverter.
+  eta_charge_min: 0.72
+  eta_charge_span: 0.22
+  eta_discharge_min: 0.70
+  eta_discharge_span: 0.23
+  eta_exponent: 0.35
   standby_power: 25        # W
   default_price: 0.2001    # EUR/kWh, used when no price is known for a step
   update_interval: 10s     # control tick
