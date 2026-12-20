@@ -1,0 +1,141 @@
+substitutions:
+  name: solcastforecast
+
+esphome:
+  name: ${name}
+  friendly_name: ${name}
+
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: esp-idf
+
+logger:
+  level: DEBUG
+api:
+ota:
+  - platform: esphome
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+time:
+  - platform: sntp
+    timezone: Europe/Paris   # the update window is expressed in local time
+
+external_components:
+  - source: github://SeByDocKy/myESPhome
+    components: [solcast, solar_forecast]
+
+http_request:   # pulls the ESP-IDF HTTP client and the TLS certificate bundle
+
+sensor:
+  # Measured PV production (W): any source works (modbus, inverter component, shelly...)
+  - platform: template
+    id: pv_total_power
+    name: ${name}_pv_total_power
+    unit_of_measurement: W
+  - platform: template
+    id: pv_south_power
+    name: ${name}_pv_south_power
+    unit_of_measurement: W
+  # Diagnostics of the solcast provider
+  - platform: solcast
+    request_time:
+      name: ${name}_request_time
+    api_calls_used:
+      name: ${name}_api_calls_used
+    api_calls_remaining:
+      name: ${name}_api_calls_remaining
+  # Entities of the solar_forecast hub
+  - platform: solar_forecast
+    forecast_power:
+      name: ${name}_forecast_power
+    energy_remaining_today:
+      name: ${name}_energy_remaining_today
+    energy_tomorrow:
+      name: ${name}_energy_tomorrow
+    calibration_factor:
+      name: ${name}_calibration_factor
+    forecast_age:
+      name: ${name}_forecast_age
+    plane_power:
+      - plane: south
+        name: ${name}_forecast_south
+      - plane: west
+        name: ${name}_forecast_west
+
+# Provider: only fetches. The rooftop sites (tilt, azimuth, capacity) are defined in the Solcast toolkit.
+solcast:
+  id: sc
+  api_key: !secret solcast_api_key
+  sites:
+    - plane: south
+      resource_id: aaaa-bbbb-cccc-dddd
+    - plane: west
+      resource_id: eeee-ffff-0000-1111
+  api_limit: 10            # 10 requests per UTC day for a hobbyist account (2 sites = 5 updates a day)
+  reserved_calls: 0        # raise to keep some requests for the "update now" button
+  first_update_hour: 6
+  last_update_hour: 20
+  estimate: estimate       # default of the select: estimate (50 %), estimate10 (cloudy case), estimate90 (clear case)
+  forecast_hours: 48
+
+solar_forecast:
+  id: pv_forecast
+  providers: [sc]
+  efficiency: 1.0          # Solcast already includes the system losses set in its toolkit
+  forecast_max_age: 24h    # the next update may be 12 h away (no update at night): keep the last one meanwhile
+  auto_calibrate: true
+  total_power_sensor: pv_total_power
+  max_power: 3000
+  planes:                  # the names must match the "plane" of the Solcast sites; kwp/tilt/azimuth are not used by Solcast
+    - name: south
+      kwp: 1.8
+      tilt: 30
+      azimuth: 180
+      max_power: 1600
+      power_sensor: pv_south_power
+    - name: west
+      kwp: 1.2
+      tilt: 20
+      azimuth: 270
+
+text_sensor:
+  - platform: solcast
+    status:
+      name: ${name}_provider_status
+    last_update:
+      name: ${name}_last_update
+    next_update:
+      name: ${name}_next_update
+  - platform: solar_forecast
+    status:
+      name: ${name}_status
+    active_provider:
+      name: ${name}_active_provider
+
+binary_sensor:
+  - platform: solar_forecast
+    forecast_valid:
+      name: ${name}_forecast_valid
+
+button:
+  - platform: solcast
+    update_now:
+      name: ${name}_update_now
+
+select:
+  - platform: solcast
+    estimate:                # runtime choice of the estimate; the `estimate` option of the hub is its default
+      name: ${name}_estimate
+
+number:
+  - platform: solar_forecast
+    efficiency:
+      name: ${name}_efficiency
+
+switch:
+  - platform: solar_forecast
+    auto_calibrate:
+      name: ${name}_auto_calibrate

@@ -1,14 +1,14 @@
 # solar_forecast
 
-Hub that turns one or more **forecast providers** (`open_weather`, later `forecast_solar`, ...) into a single,
+Hub that turns one or more **forecast providers** (`open_weather`, `solcast`, later `forecast_solar`, ...) into a single,
 provider-independent PV forecast. It owns the PV planes, merges the providers with an automatic fallback,
 calibrates the model against your measured production and publishes the entities. Consumers such as
 `battery_planner` only need the hub's id (`pv_forecast: <id>`).
 
 ```
 open_weather ──┐
-forecast_solar ──┼──▶ solar_forecast (hub) ──▶ battery_planner
-(any provider) ──┘      planes, fallback, calibration, entities
+solcast ───────┼──▶ solar_forecast (hub) ──▶ battery_planner
+(any provider) ┘      planes, fallback, calibration, entities
 ```
 
 ## Installation
@@ -58,7 +58,7 @@ solar_forecast:
 | `auto_calibrate` | `true` | Adaptive correction against measured production (see Calibration). |
 | `total_power_sensor` | none | Sensor id of the measured PV production (W, must not be a net flow). |
 | `max_power` | `0` (no cap) | Cap of the summed AC power (W). |
-| `forecast_max_age` | `6h` | A provider's data older than this is ignored (fallback to the next provider, or invalid forecast). |
+| `forecast_max_age` | `6h` | A provider's data older than this is ignored (fallback to the next provider, or invalid forecast). With [`solcast`](../solcast/README.md), whose daily quota allows no update at night, use `24h`. |
 
 ### Plane options
 
