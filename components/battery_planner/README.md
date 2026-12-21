@@ -160,6 +160,21 @@ differ in how much they trust the plan.
   power, discharge at some power, or idle.
 * The selected mode is kept in flash. Changing it triggers a new plan at once.
 
+```mermaid
+flowchart LR
+  S["Sensors: grid, PV, battery, SoC"] --> L["load = grid + PV - battery"]
+  F["Prices, PV forecast, learned load profile"] --> DP["DP plan, 24 h, recomputed at each step"]
+  L --> M{"control_mode"}
+  DP --> M
+  M -->|follow_load| A["plan = strategy, measured values = power"]
+  M -->|plan| B["plan = power, open loop"]
+  M -->|self_consumption| C["measured balance only, DP not started"]
+  A --> G["SoC limits"]
+  B --> G
+  C --> G
+  G --> O["charge and discharge outputs, 0 to 1"]
+```
+
 | Mode | Uses the plan | PV surplus | Discharge | Grid charging | Needs prices and forecasts |
 |---|---|---|---|---|---|
 | `follow_load` | to decide discharge and grid charging | always stored | only if planned, and never above the measured deficit | planned power, if `allow_grid_charge` | yes |
@@ -181,6 +196,24 @@ Each tick, with `real = measured load - measured PV` (> 0 = deficit):
    is, only what the house needs, so nothing is injected.
 4. Otherwise the battery stays idle. This includes a planned charge that is not allowed (`allow_grid_charge` off).
 
+```mermaid
+flowchart TD
+  A["real = measured load - measured PV"] --> B{"PV surplus, real below 0"}
+  B -->|yes| C["charge = min of surplus and p_max_charge"]
+  C --> D{"plan asks a grid charge"}
+  D -->|yes| E["charge = max of charge and planned power"]
+  D -->|no| Z["end of tick"]
+  E --> Z
+  B -->|no| F{"plan asks a grid charge"}
+  F -->|yes| G["charge = planned power"]
+  F -->|no| H{"plan discharges"}
+  H -->|yes| I["discharge = min of real and p_max_discharge"]
+  H -->|no| J["idle"]
+  G --> Z
+  I --> Z
+  J --> Z
+```
+
 A planned charge counts as a **grid charge** when `allow_grid_charge` is on and the planned charge power exceeds
 the forecast PV surplus of the step by more than `grid_charge_margin`. A planned charge that the forecast PV can
 supply is not a grid charge: it is covered by case 1 with the real surplus.
@@ -198,6 +231,14 @@ and PV. Nothing is corrected from the measurements, so a forecast error shows up
 * The discharge is the planned discharge. It is not limited to the measured load, so if the real load is lower than
   forecast the battery can inject into the grid.
 
+```mermaid
+flowchart TD
+  A["planned charge and discharge of the step, from the forecasts"] --> B{"allow_grid_charge"}
+  B -->|on| C["charge = planned charge"]
+  B -->|off| D["charge = min of planned charge and measured PV surplus"]
+  A --> E["discharge = planned discharge, not limited by the measured load"]
+```
+
 This mode is mostly useful to look at what the planner would do, or when the battery cannot follow a fast changing
 setpoint and a smooth, forecast-based power is wanted. For normal operation `follow_load` is safer.
 
@@ -210,12 +251,36 @@ mode keeps working when they are missing. Each tick the measured balance alone s
 * `net > 0` (deficit): discharge `min(net, p_max_discharge)`;
 * otherwise idle.
 
+```mermaid
+flowchart TD
+  A["net = measured load - measured PV"] --> B{"sign of net"}
+  B -->|surplus| C["charge = min of surplus and p_max_charge"]
+  B -->|deficit| D["discharge = min of deficit and p_max_discharge"]
+  B -->|zero| E["idle"]
+```
+
 `soc_min` / `soc_max` apply, `allow_grid_charge` is ignored (the battery never charges from the grid), and
 `plan_valid` is off with `planned_power` at 0 while the mode is active. The load profile keeps being learned, so a
 later return to another mode starts from an up-to-date profile.
 
 There is no loop on the grid power: PV that exceeds the charge power, or that arrives when the battery is full, is
 still exported unless the inverter limits it. So this is self-consumption, not a strict zero injection.
+
+### Worked examples
+
+Battery power in kW, positive = charge, negative = discharge, SoC in the middle of its window, `allow_grid_charge`
+on, no limit reached. "Grid" is the resulting import (+) or export (-).
+
+| Situation (plan = what the DP decided for this step) | `follow_load` | `plan` | `self_consumption` |
+|---|---|---|---|
+| **A.** Evening, load 0.5, PV 0. The plan discharges 2.4. | -0.5, grid 0 | -2.4, grid -1.9 | -0.5, grid 0 |
+| **B.** Forecast was cloudy: the plan discharges 0.3. In fact PV is 1.8 and the load 0.3. | +1.5, grid 0 | -0.3, grid -1.8 | +1.5, grid 0 |
+| **C.** Cheap night, load 0.4, PV 0. The plan charges 2.4 from the grid. | +2.4, grid +2.8 | +2.4, grid +2.8 | -0.4, grid 0 |
+| **D.** Late afternoon, load 1.0, PV 0. The plan keeps the energy for the expensive evening (idle). | 0, grid +1.0 | 0, grid +1.0 | -1.0, grid 0 |
+
+Reading the table: `follow_load` and `plan` agree when the forecast is right (C, D); `plan` injects when it is wrong
+(A, B); `self_consumption` always covers the house and stores the surplus (A, B, D), but it never uses the
+planned strategy (C, D): it neither charges at night nor keeps energy for later.
 
 ### When the outputs are forced to 0
 
