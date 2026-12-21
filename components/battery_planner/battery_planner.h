@@ -39,7 +39,7 @@
 namespace esphome {
 namespace battery_planner {
 
-enum class ControlMode : uint8_t { FOLLOW_LOAD = 0, PLAN = 1 };
+enum class ControlMode : uint8_t { FOLLOW_LOAD = 0, PLAN = 1, SELF_CONSUMPTION = 2 };
 
 /// Brand-independent battery planner: dynamic programming over a 24 h horizon (15 min steps),
 /// driving two outputs (charge, discharge) expressed as a fraction of the maximum power.
@@ -97,7 +97,11 @@ class BatteryPlanner : public PollingComponent {
   bool get_enabled() const { return this->enabled_; }
   void set_allow_grid_charge(bool v) { this->allow_grid_charge_ = v; }
   bool get_allow_grid_charge() const { return this->allow_grid_charge_; }
-  void set_control_mode(ControlMode m) { this->mode_ = m; }
+  void set_control_mode(ControlMode m) {
+    if (m != this->mode_)
+      this->forecast_dirty_ = true;  // replan at once: no plan is computed in self_consumption
+    this->mode_ = m;
+  }
   ControlMode get_control_mode() const { return this->mode_; }
 
   // --- price profiles (price_schedule) ---

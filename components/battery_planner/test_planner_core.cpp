@@ -45,6 +45,19 @@ int main() {
   // 4. the SoC trajectory stays inside the window
   for (float s : pl.soc_trajectory()) assert(s >= p.soc_min - 1e-4f && s <= p.soc_max + 1e-4f);
 
+  // 4b. self-consumption: surplus charges, deficit discharges, never both, powers capped
+  for (float load_kw : {0.0f, 0.3f, 1.0f, 5.0f})
+    for (float pv_kw : {0.0f, 0.3f, 1.0f, 6.0f}) {
+      float c, d;
+      self_consumption_power(load_kw, pv_kw, 2.4f, 2.4f, c, d);
+      assert(c >= 0 && d >= 0 && c * d == 0.0f && c <= 2.4f && d <= 2.4f);
+      const float net = load_kw - pv_kw;
+      if (net < 0) assert(std::fabs(c - std::min(-net, 2.4f)) < 1e-6f && d == 0);
+      if (net > 0) assert(std::fabs(d - std::min(net, 2.4f)) < 1e-6f && c == 0);
+      if (net == 0) assert(c == 0 && d == 0);
+    }
+  puts("self-consumption OK");
+
   // 5. timing (PC; the ESP32-S3 is slower, see the compute_time sensor)
   const auto t0 = std::chrono::steady_clock::now();
   for (int i = 0; i < 20; i++) pl.plan(0.5f, load.data(), pv.data(), price.data());

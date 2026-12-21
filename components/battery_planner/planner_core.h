@@ -31,6 +31,15 @@ struct PlannerParams {
   int n_levels = 9;              // power levels per direction (excluding 0)+1: actions = 2*n_levels-1
 };
 
+// Self-consumption (no plan): the battery follows the measured household balance. Surplus PV charges it,
+// a deficit is covered by discharging, never both. Powers in kW; load and pv >= 0, c and d >= 0.
+inline void self_consumption_power(float load_kw, float pv_kw, float p_max_c_kw, float p_max_d_kw, float &c,
+                                   float &d) {
+  const float net = load_kw - pv_kw;  // > 0 = deficit, < 0 = surplus
+  c = net < 0 ? std::min(-net, p_max_c_kw) : 0.0f;
+  d = net > 0 ? std::min(net, p_max_d_kw) : 0.0f;
+}
+
 class Planner {
  public:
   // (Re)builds the transition tables; call again when a parameter or the capacity changes.

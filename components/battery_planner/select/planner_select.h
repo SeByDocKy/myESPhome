@@ -9,13 +9,13 @@
 namespace esphome {
 namespace battery_planner {
 
-/// control_mode: follow_load (index 0, default) or plan (index 1), restored from flash.
+/// control_mode: follow_load (index 0, default), plan (1) or self_consumption (2), restored from flash.
 class ControlModeSelect : public select::Select, public Component, public Parented<BatteryPlanner> {
  public:
   void setup() override {
     this->pref_ = this->make_entity_preference<uint8_t>();
     uint8_t idx = 0;
-    if (!this->pref_.load(&idx) || idx > 1)
+    if (!this->pref_.load(&idx) || idx > 2)
       idx = 0;
     this->parent_->set_control_mode(static_cast<ControlMode>(idx));
     this->publish_state(this->option_at(idx));

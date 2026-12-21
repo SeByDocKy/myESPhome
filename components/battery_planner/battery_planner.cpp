@@ -325,7 +325,7 @@ void BatteryPlanner::update() {
 #endif
   // Replan at each new step, or when forecasts / parameters changed
   const time_t slot_start = now - now % this->step_s_;
-  if (!this->busy_.load() &&
+  if (this->mode_ != ControlMode::SELF_CONSUMPTION && !this->busy_.load() &&
       (slot_start != this->last_plan_slot_requested_ || this->forecast_dirty_ || this->params_dirty_))
     this->launch_plan_(now);
   this->apply_outputs_(now);
@@ -440,6 +440,20 @@ void BatteryPlanner::loop() {
 // in the simulator: the plan selects a mode, the real (measured) load and PV set the power.
 void BatteryPlanner::apply_outputs_(time_t now) {
   const time_t slot_start = now - now % this->step_s_;
+  if (this->mode_ == ControlMode::SELF_CONSUMPTION) {
+    // No plan involved: the measured load and PV alone set the power (works without forecasts or prices)
+    float c, d;
+    self_consumption_power(this->last_load_kw_, this->pv_sensor_->state / 1000.0f, this->params_.p_max_c_kw,
+                           this->params_.p_max_d_kw, c, d);
+    const float soc = this->soc_sensor_->state / 100.0f;
+    if (soc >= this->params_.soc_max - 0.005f)
+      c = 0;
+    if (soc <= this->params_.soc_min + 0.005f)
+      d = 0;
+    this->write_outputs_(c, d);
+    this->set_status_(c > 0 ? "charging" : (d > 0 ? "discharging" : "idle"));
+    return;
+  }
   if (!this->plan_valid_ || slot_start > this->plan_slot_ + 2 * static_cast<time_t>(this->step_s_)) {
     // no plan, or a stale one (the task failed): do nothing rather than act on old information
     this->write_outputs_(0.0f, 0.0f);
