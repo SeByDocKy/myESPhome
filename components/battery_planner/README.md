@@ -144,21 +144,84 @@ it) or `default_price`. The prices in the examples are placeholders: use your co
 
 ## Control modes
 
-* **`follow_load`** (default, the logic validated in the simulator): the plan chooses charge / idle / discharge for
-  the current step; the power is then set from the *measured* load and PV: surplus charges the battery, a deficit
-  is covered by discharging if the plan discharges. Grid charging happens at the planned power, only when
-  `allow_grid_charge` is on.
-* **`plan`**: outputs follow the planned power directly (open loop); without `allow_grid_charge` the charge is
-  limited to the PV surplus.
-* **`self_consumption`**: no planning at all (no plan is computed, so no forecast or price is needed). Every tick
-  the measured household balance sets the power: surplus PV charges the battery (up to `p_max_charge`), a deficit
-  is covered by discharging (up to `p_max_discharge`), never both. `soc_min` / `soc_max` still apply and
-  `allow_grid_charge` is ignored. `plan_valid` is off and `planned_power` is 0 while the mode is active. The battery never charges from the grid, but the component has no loop on the
-  grid power: PV that exceeds the charge power, or that arrives when the battery is full, is still exported
-  unless the inverter limits it.
+The `control_mode` select chooses how the outputs are driven. The three modes share the same inputs and limits, and
+differ in how much they trust the plan.
 
-Outputs are forced to 0 when the planner is disabled, the time or a sensor is missing, no plan has been computed
-yet, or the last plan is older than two steps.
+**Common to all modes**
+
+* Every control tick (`update_interval`, 10 s by default) the hub reads the sensors and computes the household
+  load as `load = grid + PV - battery` (W, clamped at 0). The balance `net = load - PV` is positive for a deficit
+  and negative for a PV surplus.
+* The outputs are fractions of `p_max_charge` / `p_max_discharge`, and are never active together.
+* `soc_min` and `soc_max` are enforced on top of everything: charging stops within 0.5 % of `soc_max`, discharging
+  within 0.5 % of `soc_min`.
+* The dynamic programming plan (`follow_load` and `plan` only) is recomputed at each new step, and whenever the
+  prices, the forecasts or the parameters change. It gives, for the current step, one action: charge at some
+  power, discharge at some power, or idle.
+* The selected mode is kept in flash. Changing it triggers a new plan at once.
+
+| Mode | Uses the plan | PV surplus | Discharge | Grid charging | Needs prices and forecasts |
+|---|---|---|---|---|---|
+| `follow_load` | to decide discharge and grid charging | always stored | only if planned, and never above the measured deficit | planned power, if `allow_grid_charge` | yes |
+| `plan` | yes, as it is | charge limited to it, unless `allow_grid_charge` | planned power | planned power, if `allow_grid_charge` | yes |
+| `self_consumption` | no | always stored | always, up to the measured deficit | never | no |
+
+### `follow_load` (default)
+
+The logic validated in the simulator. The plan is a *strategy* (when to discharge, when to charge from the grid);
+the power itself is set from the measured values, so a forecast error does not turn into grid import or export.
+
+Each tick, with `real = measured load - measured PV` (> 0 = deficit):
+
+1. `real < 0` (PV surplus): the battery charges with the surplus, `min(-real, p_max_charge)`, whatever the plan
+   says. If the plan asks for a grid charge (see below), the charge is the larger of this value and the planned
+   power.
+2. `real >= 0` and the plan asks for a grid charge: the battery charges at the planned power.
+3. `real >= 0`, no grid charge, and the plan discharges: the battery discharges `min(real, p_max_discharge)`, that
+   is, only what the house needs, so nothing is injected.
+4. Otherwise the battery stays idle. This includes a planned charge that is not allowed (`allow_grid_charge` off).
+
+A planned charge counts as a **grid charge** when `allow_grid_charge` is on and the planned charge power exceeds
+the forecast PV surplus of the step by more than `grid_charge_margin`. A planned charge that the forecast PV can
+supply is not a grid charge: it is covered by case 1 with the real surplus.
+
+In practice: the PV surplus is always stored, the battery is kept for the hours the plan finds most valuable
+(for example the expensive evening), and it is charged from the grid in cheap hours only if you allow it.
+
+### `plan`
+
+Open loop: the outputs follow the planned power of the current step directly, computed from the *forecast* load
+and PV. Nothing is corrected from the measurements, so a forecast error shows up as grid import or export.
+
+* The charge is the planned charge. Without `allow_grid_charge` it is limited to the measured PV surplus,
+  `min(planned charge, max(0, PV - load))`.
+* The discharge is the planned discharge. It is not limited to the measured load, so if the real load is lower than
+  forecast the battery can inject into the grid.
+
+This mode is mostly useful to look at what the planner would do, or when the battery cannot follow a fast changing
+setpoint and a smooth, forecast-based power is wanted. For normal operation `follow_load` is safer.
+
+### `self_consumption`
+
+No planning at all: the DP is not even started, so no forecast, price profile or price schedule is needed, and the
+mode keeps working when they are missing. Each tick the measured balance alone sets the power:
+
+* `net < 0` (PV surplus): charge `min(-net, p_max_charge)`;
+* `net > 0` (deficit): discharge `min(net, p_max_discharge)`;
+* otherwise idle.
+
+`soc_min` / `soc_max` apply, `allow_grid_charge` is ignored (the battery never charges from the grid), and
+`plan_valid` is off with `planned_power` at 0 while the mode is active. The load profile keeps being learned, so a
+later return to another mode starts from an up-to-date profile.
+
+There is no loop on the grid power: PV that exceeds the charge power, or that arrives when the battery is full, is
+still exported unless the inverter limits it. So this is self-consumption, not a strict zero injection.
+
+### When the outputs are forced to 0
+
+Both outputs are set to 0 when the planner is disabled (`enabled` off), when the time or a sensor is missing, and, in
+`follow_load` and `plan` only, when no plan has been computed yet or the last plan is older than two steps.
+`self_consumption` needs only the time and the sensors.
 
 ## Actions (Home Assistant)
 
