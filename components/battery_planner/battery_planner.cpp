@@ -452,6 +452,17 @@ void BatteryPlanner::apply_outputs_(time_t now) {
       d = 0;
     this->write_outputs_(c, d);
     this->set_status_(c > 0 ? "charging" : (d > 0 ? "discharging" : "idle"));
+    // no plan is computed here: do not leave the plan entities on an old value
+#ifdef USE_SENSOR
+    if (this->planned_power_sensor_ != nullptr &&
+        (!this->planned_power_sensor_->has_state() || this->planned_power_sensor_->state != 0.0f))
+      this->planned_power_sensor_->publish_state(0.0f);
+#endif
+#ifdef USE_BINARY_SENSOR
+    if (this->plan_valid_sensor_ != nullptr &&
+        (!this->plan_valid_sensor_->has_state() || this->plan_valid_sensor_->state))
+      this->plan_valid_sensor_->publish_state(false);
+#endif
     return;
   }
   if (!this->plan_valid_ || slot_start > this->plan_slot_ + 2 * static_cast<time_t>(this->step_s_)) {

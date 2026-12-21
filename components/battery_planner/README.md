@@ -153,7 +153,7 @@ it) or `default_price`. The prices in the examples are placeholders: use your co
 * **`self_consumption`**: no planning at all (no plan is computed, so no forecast or price is needed). Every tick
   the measured household balance sets the power: surplus PV charges the battery (up to `p_max_charge`), a deficit
   is covered by discharging (up to `p_max_discharge`), never both. `soc_min` / `soc_max` still apply and
-  `allow_grid_charge` is ignored. The battery never charges from the grid, but the component has no loop on the
+  `allow_grid_charge` is ignored. `plan_valid` is off and `planned_power` is 0 while the mode is active. The battery never charges from the grid, but the component has no loop on the
   grid power: PV that exceeds the charge power, or that arrives when the battery is full, is still exported
   unless the inverter limits it.
 
