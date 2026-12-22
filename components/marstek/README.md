@@ -15,10 +15,9 @@ The set of available entities depends on the battery **model** chosen in the hub
 keys that model has, and `esphome config` tells you when you ask for one it does not.
 
 Requires **ESPHome 2026.11.0** or later (`modbus_controller` with `SensorItem` / `WriterEntity`). Modbus TCP also needs
-the serial-over-TCP components of the ESPHome pull requests
-[#20061](https://github.com/esphome/esphome/pull/20061) (`modbus_tcp_uart`) and
-[#20198](https://github.com/esphome/esphome/pull/20198) (`tcp_uart` / `uart`), not merged yet: the syntax below is the
-one announced for them.
+the ESPHome pull request [#20061](https://github.com/esphome/esphome/pull/20061) (`modbus`, `modbus_base` and
+`modbus_tcp_uart`), not merged yet: the syntax below is the one announced for it. `tcp_uart` no longer needs a pull
+request.
 
 ## Supported models
 
@@ -80,10 +79,7 @@ does not understand.
 ```yaml
 external_components:
   - source: github://pr#20061
-    components: [modbus_tcp_uart]
-    refresh: 10s
-  - source: github://pr#20198
-    components: [ble_nus, tcp_uart, uart, usb_cdc_acm, usb_uart]
+    components: [modbus, modbus_base, modbus_tcp_uart]
     refresh: 10s
 
 tcp_uart:

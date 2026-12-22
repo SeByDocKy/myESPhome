@@ -302,10 +302,10 @@ def test_file(model, transport, generic=False):
             f"# Marstek {title} (Modbus TCP).",
             f"# Register map `{model}`: {registers.MODEL_NOTES[model]}.",
             "# Start read-only (auto_rs485_control: false) and compare the readings with the Marstek app before any write.",
-            "# Modbus TCP goes through the serial-over-TCP components of ESPHome PRs #20061 and #20198 (not merged yet: their",
-            "# syntax is the one announced for them). It needs a Modbus TCP server in front of the battery: the Ethernet port",
+            "# Modbus TCP goes through modbus_tcp_uart of ESPHome PR #20061 (modbus, modbus_base, modbus_tcp_uart; not merged yet:",
+            "# its syntax is the one announced for it). It needs a Modbus TCP server in front of the battery: the Ethernet port",
             "# of the Venus E v3 / A / D, or an RS485 <-> Modbus TCP gateway on the RS485 port (Venus E v1/v2).",
-            "# The pull requests, tcp_uart, modbus_tcp_uart and the modbus bus are declared by pvbrain2's device_modbus_tcp.yaml.",
+            "# The pull request, tcp_uart, modbus_tcp_uart and the modbus bus are declared by pvbrain2's device_modbus_tcp.yaml.",
         ]
         subs = [f"  name: test_marstek_{model}_tcp", "  marstek_ip: '192.168.1.50'", "  marstek_port: '502'"]
         transport_block = ""

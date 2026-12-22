@@ -2,9 +2,9 @@
 # Register map "sb4_e5000_pro" of the official Anker integration (same registers as the Solarbank Max AC; only the Max
 # AC is reported as validated on hardware). The serial number codes DN7M / DPM4 are recognised by `product_name`.
 # Start read-only (auto_third_party_control: false) and compare the readings with the Anker app before any write.
-# Modbus TCP goes through the serial-over-TCP components of ESPHome PRs #20061 and #20198 (not merged yet: their
-# syntax is the one announced for them). Enable "Modbus TCP" in the Anker app (Three-Party Control Settings).
-# The pull requests, tcp_uart, modbus_tcp_uart and the modbus bus are declared by pvbrain2's device_modbus_tcp.yaml.
+# Modbus TCP goes through modbus_tcp_uart of ESPHome PR #20061 (modbus, modbus_base, modbus_tcp_uart; not merged yet:
+# its syntax is the one announced for it). Enable "Modbus TCP" in the Anker app (Three-Party Control Settings).
+# The pull request, tcp_uart, modbus_tcp_uart and the modbus bus are declared by pvbrain2's device_modbus_tcp.yaml.
 
 substitutions:
   name: test_sb4_tcp

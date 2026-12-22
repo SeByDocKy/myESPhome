@@ -192,7 +192,7 @@ text_sensor:
       name: Inverter models
 ```
 
-`tcp_uart` / `modbus_tcp_uart` are not in a stable release yet (PR #20198 / #20061), see
+`modbus_tcp_uart` is not in a stable release yet (PR #20061: `modbus`, `modbus_base`, `modbus_tcp_uart`; `tcp_uart` no longer needs a pull request), see
 `test_sunspec_client.yaml`. With RS485, use a regular `uart:` instead.
 
 ## Several devices

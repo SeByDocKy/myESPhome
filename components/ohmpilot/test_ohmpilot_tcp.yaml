@@ -1,4 +1,4 @@
-# Fronius Ohmpilot, Modbus TCP (tcp_uart + modbus_tcp_uart, ESPHome PRs #20061 / #20198).
+# Fronius Ohmpilot, Modbus TCP (tcp_uart + modbus_tcp_uart, ESPHome PR #20061).
 substitutions:
   name: test-ohmpilot-tcp
   ohmpilot_address: '40'

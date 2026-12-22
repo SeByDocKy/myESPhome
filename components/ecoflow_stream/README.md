@@ -27,17 +27,14 @@ Both share the same register map, except that the AC 5000 has no PV input: `dc_c
 tcp_uart → modbus_tcp_uart → modbus → modbus_controller (fast + slow) → ecoflow_stream (hub) → platforms
 ```
 
-The package [`device_modbus_tcp.yaml`](https://github.com/SeByDocKy/pvbrain2/blob/main/pvbrain2/base/device_modbus_tcp.yaml) declares the pull requests, `tcp_uart`, `modbus_tcp_uart` and `modbus` at once (see `test_ecoflow_stream5000_tcp.yaml`). The same by hand is detailed below.
+The package [`device_modbus_tcp.yaml`](https://github.com/SeByDocKy/pvbrain2/blob/main/pvbrain2/base/device_modbus_tcp.yaml) declares the pull request, `tcp_uart`, `modbus_tcp_uart` and `modbus` at once (see `test_ecoflow_stream5000_tcp.yaml`). The same by hand is detailed below.
 
-`modbus_tcp_uart` is still an ESPHome pull request. At the time of writing, PRs #20061 and #20198 compile with ESPHome **2026.12.0-dev** and **not with 2026.11.1**.
+`modbus_tcp_uart` is still an ESPHome pull request. At the time of writing, PR #20061 (`modbus`, `modbus_base`, `modbus_tcp_uart`) is the only one needed (`tcp_uart` no longer needs a pull request); the earlier pair of PRs compiled with ESPHome **2026.12.0-dev** and **not with 2026.11.1**: check the version you use.
 
 ```yaml
 external_components:
   - source: github://pr#20061
-    components: [modbus_tcp_uart]
-    refresh: 1h
-  - source: github://pr#20198
-    components: [ble_nus, tcp_uart, uart, usb_cdc_acm, usb_uart]
+    components: [modbus, modbus_base, modbus_tcp_uart]
     refresh: 1h
   - source: github://SeByDocKy/myESPhome
     components: [ecoflow_stream]

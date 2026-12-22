@@ -10,7 +10,7 @@ The component does not carry its own Modbus engine: it sits on top of the ESPHom
 the offline detection). It does not care what is under the `modbus` bus, so the same component works:
 
 - over **RS485 (Modbus RTU)**: `uart:` + `modbus:` (see `test_anker_solix.yaml`);
-- over **Modbus TCP**, with the serial-over-TCP components of ESPHome PRs #20061 (`modbus_tcp_uart`) and #20198 (`tcp_uart`, and the `uart` changes it needs): only
+- over **Modbus TCP**, with ESPHome PR #20061 (`modbus`, `modbus_base`, `modbus_tcp_uart`; `tcp_uart` no longer needs a pull request): only
   the transport blocks change (see `test_anker_solix_tcp.yaml`).
 
 The Anker app lets you enable **either Modbus TCP or Modbus RTU** (Three-Party Control Settings), not both. Written for
@@ -86,15 +86,12 @@ anker_solix:
   read_capability_mask: true
 ```
 
-Modbus TCP (ESPHome PRs #20061 and #20198): replace the `uart:` and `modbus:` blocks by
+Modbus TCP (ESPHome PR #20061): replace the `uart:` and `modbus:` blocks by
 
 ```yaml
 external_components:
   - source: github://pr#20061
-    components: [modbus_tcp_uart]
-    refresh: 1h
-  - source: github://pr#20198
-    components: [ble_nus, tcp_uart, uart, usb_cdc_acm, usb_uart]
+    components: [modbus, modbus_base, modbus_tcp_uart]
     refresh: 1h
   - source: github://SeByDocKy/myESPhome
     components: [anker_solix]

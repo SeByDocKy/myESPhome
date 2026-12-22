@@ -1,10 +1,10 @@
 # BLUETTI Balco 260 (Modbus TCP).
 # Start read-only: compare the readings with the BLUETTI app before using any switch / number / select.
 # Enable "Modbus TCP" on the device web page (Settings -> Modbus TCP, port 502). Modbus TCP goes through the
-# serial-over-TCP components of ESPHome PRs #20061 and #20198 (not merged yet: their syntax is the one announced for
-# them).
+# modbus_tcp_uart of ESPHome PR #20061 (modbus, modbus_base, modbus_tcp_uart; not merged yet: its syntax is the one
+# announced for it).
 # The controls are written with function code 06. The switches do not restore any state at boot.
-# The pull requests, tcp_uart, modbus_tcp_uart and the modbus bus are declared by pvbrain2's device_modbus_tcp.yaml.
+# The pull request, tcp_uart, modbus_tcp_uart and the modbus bus are declared by pvbrain2's device_modbus_tcp.yaml.
 
 substitutions:
   name: test_balco260_tcp

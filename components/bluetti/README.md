@@ -35,15 +35,12 @@ The hub knows, per model, which register blocks the device answers (reads must s
 
 ## Modbus TCP wiring
 
-Real Modbus TCP (MBAP header) is provided by `modbus_tcp_uart` on top of `tcp_uart`. Both are still ESPHome pull requests, so they are pulled in with `external_components`:
+Real Modbus TCP (MBAP header) is provided by `modbus_tcp_uart` on top of `tcp_uart`. `modbus_tcp_uart` is still an ESPHome pull request (#20061: `modbus`, `modbus_base`, `modbus_tcp_uart`), so it is pulled in with `external_components`; `tcp_uart` no longer needs one:
 
 ```yaml
 external_components:
   - source: github://pr#20061
-    components: [modbus_tcp_uart]
-    refresh: 1h
-  - source: github://pr#20198
-    components: [ble_nus, tcp_uart, uart, usb_cdc_acm, usb_uart]
+    components: [modbus, modbus_base, modbus_tcp_uart]
     refresh: 1h
   - source: github://SeByDocKy/myESPhome
     components: [bluetti]

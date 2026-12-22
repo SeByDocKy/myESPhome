@@ -22,12 +22,9 @@ ota:
   - platform: esphome
 
 external_components:
-  # Serial-over-TCP and Modbus-over-TCP components (same as the anker_solix TCP test)
+  # Modbus-over-TCP components (ESPHome PR #20061; tcp_uart no longer needs a pull request)
   - source: github://pr#20061
-    components: [modbus_tcp_uart]
-    refresh: 1h
-  - source: github://pr#20198
-    components: [ble_nus, tcp_uart, uart, usb_cdc_acm, usb_uart]
+    components: [modbus, modbus_base, modbus_tcp_uart]
     refresh: 1h
 
   - source: "github://SeByDocKy/myESPhome@main"

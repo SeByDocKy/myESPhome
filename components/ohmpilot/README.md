@@ -14,7 +14,7 @@ the power set point, sends the time and reads the measurements back.
 - **Modbus RTU**: RS485 transceiver to the Ohmpilot D+/D-/GND, default address 40 (DIP switches 1-3),
   termination with DIP 5. The captures are from the GEN24 Modbus bus (9600 baud assumed).
 - **Modbus TCP**: Ohmpilot on the LAN, port 502. Requires `tcp_uart` + `modbus_tcp_uart`
-  (ESPHome PRs #20061 / #20198). Forum users report that any unit id is accepted over TCP.
+  (ESPHome PR #20061). Forum users report that any unit id is accepted over TCP.
 - Only one master. An Ohmpilot already paired with an inverter / Datamanager keeps taking its set points:
   unplugging the RS485 cable is not enough (it falls back to Modbus TCP), and the pairing reportedly cannot be
   removed. Block its access to TCP port 502 of the Ohmpilot (firewall). Pairing is not required to drive it.

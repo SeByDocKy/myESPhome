@@ -1,8 +1,9 @@
 # EcoFlow STREAM 5000 (Modbus TCP).
 # Start read-only: leave the heartbeat switch off until the readings match the EcoFlow app.
 # Enable Modbus TCP in the EcoFlow app (device integration -> third-party control; "View only" is enough to read).
-# Modbus TCP goes through ESPHome PRs #20061 and #20198 (not merged yet), pulled in by device_modbus_tcp.yaml.
-# When written, they compiled with ESPHome 2026.12.0-dev, NOT with 2026.11.1.
+# Modbus TCP goes through ESPHome PR #20061 (modbus, modbus_base, modbus_tcp_uart; not merged yet), pulled in by
+# device_modbus_tcp.yaml. The earlier pair of PRs compiled with ESPHome 2026.12.0-dev, NOT with 2026.11.1: check the
+# version you use.
 
 substitutions:
   name: test_ecoflow_stream5000
