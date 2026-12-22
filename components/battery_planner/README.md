@@ -101,7 +101,8 @@ Two profiles are active at any time: **`price_profile`** for the current tariff 
 current one. The planner uses the current profile until the next tariff day boundary and the "next" profile
 afterwards, so a 24 h horizon that crosses 06:00 sees both colours of a Tempo day change. Both are restored
 from flash after a reboot (the first profile of the list is the default). Choose them with the two selects,
-from Home Assistant, or let the [`tempo`](../tempo/README.md) component do it.
+from Home Assistant, let the [`tempo`](../tempo/README.md) component do it, or use the `choose_tarification` select
+(see below), which sets both for you.
 
 Price priority for each step of the horizon:
 
@@ -341,6 +342,37 @@ All numbers are stored in flash and restored at boot (the YAML value is the defa
 | `control_mode` | `follow_load`, `plan`, `self_consumption` | See Control modes. Restored at boot. |
 | `price_profile` | ids of `price_schedule` | Profile of the current tariff day. Restored at boot; changes by itself at each tariff day boundary. |
 | `price_profile_next` | ids of `price_schedule` | Profile of the following tariff days. Restored at boot. Both need a `price_schedule`. |
+| `choose_tarification` | `flat`, `offpeak`, and `tempo` if `tempo_switch` is given | Chooses the tariff and sets `price_profile` / `price_profile_next` for you. See below. Restored at boot. |
+
+#### `choose_tarification`
+
+```yaml
+select:
+  - platform: battery_planner
+    choose_tarification:
+      name: ${name}_choose_tarification
+      flat_profile: flat          # price_schedule profile used by "flat"
+      offpeak_profile: hp_hc      # price_schedule profile used by "offpeak"
+      tempo_switch: follow_tempo_switch   # optional: id of the follow_tempo switch of the tempo component
+
+switch:
+  - platform: tempo
+    follow_tempo:
+      id: follow_tempo_switch
+      name: ${name}_follow_tempo
+```
+
+* **`flat`, `offpeak`**: both profiles are set to the profile of the option, once. Nothing touches them again, so
+  you can still pick another profile by hand with the two selects above (for example to simulate a red day) until
+  you choose a tariff again. If `tempo_switch` is given it is switched off.
+* **`tempo`** (only with `tempo_switch`): the switch is switched on and the colours of the day choose the profiles
+  (see the [`tempo`](../tempo/README.md) component).
+* The select follows the switch: if `follow_tempo` is turned on or off elsewhere, the select shows `tempo`, or the
+  last fixed tariff.
+* It does not need the `tempo` component: without `tempo_switch` it is a simple `flat` / `offpeak` choice.
+* At the first boot the profiles are set from the default choice (`tempo` with a switch, otherwise `flat`); at the
+  next boots the choice is only restored, and the planner restores its own profiles.
+
 
 ### Switches
 

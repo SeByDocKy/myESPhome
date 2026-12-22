@@ -146,6 +146,10 @@ battery_planner:
   # Priority: prices pushed by set_prices > active profile > default_price.
   tariff_day_start: "06:00"   # Tempo days run from 06:00 to 06:00 (use "00:00" for a plain HP/HC contract)
   price_schedule:
+    - id: flat
+      periods:
+        - { from: "23:00", to: "06:00", price: 0.20 }
+        - { from: "06:00", to: "23:00", price: 0.20 }
     - id: hp_hc
       periods:
         - { from: "23:00", to: "06:00", price: 0.18 }   # off-peak (wraps over midnight)
@@ -192,6 +196,10 @@ select:
       name: ${name}_price_profile
     price_profile_next:        # profile of the following tariff day
       name: ${name}_price_profile_next
+    choose_tarification:       # flat or offpeak (add tempo_switch to get 'tempo'): sets both profiles by itself
+      name: ${name}_choose_tarification
+      flat_profile: flat
+      offpeak_profile: hp_hc
 
 switch:
   - platform: battery_planner
