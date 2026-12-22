@@ -1,0 +1,95 @@
+# Indevolt SolidFlex / PowerFlex 2000, 3000 and SolidFlex 1200 over Modbus TCP (component indevolt_modbus).
+# Modbus must be enabled in the INDEVOLT app (TCP port 8899, slave address 1). RTU / RS485 is not supported yet by
+# the battery firmware.
+# Start read-only: the numbers / selects / switches below are commented out. Compare the values with the INDEVOLT app
+# before any write. Keep only the entities you need: the battery answers one request at a time (1 s minimum between
+# two requests), so every entity declared is one more register to poll.
+# Package vars: indevolt_name, indevolt_id, indevolt_modbus_controller (id of the modbus bus), indevolt_modbus_address,
+# indevolt_fast_update_interval, indevolt_slow_update_interval.
+
+external_components:
+  - source: github://SeByDocKy/myESPhome
+    components: [indevolt_modbus]
+    refresh: 10s
+
+modbus_controller:
+  - id: ${indevolt_name}_fast_modbus_controller
+    address: ${indevolt_modbus_address}
+    modbus_id: ${indevolt_modbus_controller}
+    update_interval: ${indevolt_fast_update_interval}
+  # Slow-changing entities (energy totals, versions, settings) are polled less often
+  - id: ${indevolt_name}_slow_modbus_controller
+    address: ${indevolt_modbus_address}
+    modbus_id: ${indevolt_modbus_controller}
+    update_interval: ${indevolt_slow_update_interval}
+
+indevolt_modbus:
+  id: ${indevolt_id}
+  modbus_controller_id: ${indevolt_name}_fast_modbus_controller
+  slow_modbus_controller_id: ${indevolt_name}_slow_modbus_controller
+
+sensor:
+  - platform: indevolt_modbus
+    indevolt_modbus_id: ${indevolt_id}
+    battery_soc:
+      name: ${name}_${indevolt_name}_battery_soc
+      id: ${indevolt_name}_battery_soc
+    battery_power:   # positive = charging, negative = discharging
+      name: ${name}_${indevolt_name}_battery_power
+      id: ${indevolt_name}_battery_power
+    home_power:
+      name: ${name}_${indevolt_name}_home_power
+    inv_power:
+      name: ${name}_${indevolt_name}_inverter_power
+    ac_output_power:
+      name: ${name}_${indevolt_name}_ac_output_power
+    pv_power:
+      name: ${name}_${indevolt_name}_pv_power
+    battery_charge_energy_today:
+      name: ${name}_${indevolt_name}_battery_charge_energy_today
+    battery_discharge_energy_today:
+      name: ${name}_${indevolt_name}_battery_discharge_energy_today
+    battery_charge_energy_total:
+      name: ${name}_${indevolt_name}_battery_charge_energy_total
+    battery_discharge_energy_total:
+      name: ${name}_${indevolt_name}_battery_discharge_energy_total
+
+binary_sensor:
+  - platform: indevolt_modbus
+    indevolt_modbus_id: ${indevolt_id}
+    modbus_connection:
+      name: ${name}_${indevolt_name}_modbus_connection
+    fault_active:
+      name: ${name}_${indevolt_name}_fault_active
+
+text_sensor:
+  - platform: indevolt_modbus
+    indevolt_modbus_id: ${indevolt_id}
+    battery_state:
+      name: ${name}_${indevolt_name}_battery_state
+    system_state:
+      name: ${name}_${indevolt_name}_system_state
+    fault:
+      name: ${name}_${indevolt_name}_fault
+
+# Writes (uncomment after checking the readings):
+# select:
+#   - platform: indevolt_modbus
+#     indevolt_modbus_id: ${indevolt_id}
+#     system_mode:        # self-consumption / real-time control / user-defined
+#       name: ${name}_${indevolt_name}_system_mode
+# number:
+#   - platform: indevolt_modbus
+#     indevolt_modbus_id: ${indevolt_id}
+#     feed_in_power_limit:
+#       name: ${name}_${indevolt_name}_feed_in_power_limit
+#     backup_soc:
+#       name: ${name}_${indevolt_name}_backup_soc
+#     meter_power:        # push the measure of your own grid meter (see the README)
+#       id: ${indevolt_name}_meter_power
+#       name: ${name}_${indevolt_name}_meter_power
+# switch:
+#   - platform: indevolt_modbus
+#     indevolt_modbus_id: ${indevolt_id}
+#     meter_state:
+#       name: ${name}_${indevolt_name}_meter_state
