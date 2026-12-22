@@ -20,7 +20,7 @@ one announced for them (the same as the `marstek` component).
 ## What the documentation says about the connection
 
 - **Modbus TCP**: port **8899** (not 502), slave address **1**, function codes `0x03`, `0x06` and `0x10`.
-- **Modbus RTU / RS485**: listed by INDEVOLT but **not supported yet** by the firmware. Only TCP is usable.
+- **Modbus RTU / RS485**: the battery has the RS485 port, but INDEVOLT's Modbus page says RTU is "not supported yet, coming soon" (no pinout, baud rate or parity given there). The RTU configuration below is **prepared but cannot be tested** until the firmware supports it.
 - Modbus is **off by default**: enable it in the INDEVOLT app (the battery can be a server, a client or both).
 - Minimum firmware: PowerFlex / SolidFlex 2000 (and Eco) CMS `V140C.0B.0036` + EMS `V1.01.08`; PowerFlex 3000 AC / Hybrid
   and SolidFlex 3000 AC / AC Pro / Hybrid Pro CMS `V140C.09.3036`; SolidFlex 1200 CMS `V140B.09.2036`.
@@ -31,16 +31,77 @@ one announced for them (the same as the `marstek` component).
 
 ## Installation
 
+The component is transport-agnostic, like `marstek`: RTU or TCP is only what you declare under `modbus:`. The
+`indevolt_modbus:` block and the entities are identical.
+
 ```yaml
 external_components:
   - source: github://SeByDocKy/myESPhome
     components: [indevolt_modbus]
     refresh: 10s
+```
 
+### Modbus TCP (available now)
+
+Real Modbus TCP (MBAP header) goes through `tcp_uart` (the socket seen as a UART) and `modbus_tcp_uart` (RTU <-> MBAP
+translation in front of the `modbus` bus). These blocks are what pvbrain2's `device_modbus_tcp.yaml` package declares.
+
+```yaml
+external_components:
+  - source: github://pr#20061
+    components: [modbus_tcp_uart]
+    refresh: 10s
+  - source: github://pr#20198
+    components: [ble_nus, tcp_uart, uart, usb_cdc_acm, usb_uart]
+    refresh: 10s
+
+tcp_uart:
+  - id: modbus_0_link
+    host: 192.168.1.60        # IP address given to the battery by your router
+    port: 8899                # INDEVOLT's Modbus TCP port (not 502)
+
+modbus_tcp_uart:
+  - id: modbus_0_uart
+    tcp_uart_id: modbus_0_link
+
+modbus:
+  - id: modbus_0
+    uart_id: modbus_0_uart
+    send_wait_time: 1000ms    # >= 1 s between two requests
+    turnaround_time: 1000ms
+```
+
+### Modbus RTU (RS485): prepared, waiting for the firmware
+
+Through an RS485 <-> TTL converter on the RS485 port of the battery. **The serial parameters are not documented yet**:
+9600 8N1 below is a placeholder, check the INDEVOLT documentation when RTU is released (swap A and B if nothing
+answers). The same 1 s spacing between requests is assumed.
+
+```yaml
+uart:
+  id: uart_0
+  tx_pin: GPIO17
+  rx_pin: GPIO16
+  baud_rate: 9600
+  stop_bits: 1
+  parity: NONE
+
+modbus:
+  - id: modbus_0
+    uart_id: uart_0
+    send_wait_time: 1000ms
+    turnaround_time: 1000ms
+```
+
+The RTU register map is assumed identical to the TCP one.
+
+### The battery
+
+```yaml
 modbus_controller:
   - id: ind_fast
     address: 1
-    modbus_id: modbus_0          # the bus declared by the tcp_uart / modbus_tcp_uart package (port 8899)
+    modbus_id: modbus_0          # the bus declared above (RTU uart or tcp_uart + modbus_tcp_uart)
     update_interval: 10s
   - id: ind_slow                 # optional: energies, versions, settings are polled less often
     address: 1
@@ -53,7 +114,7 @@ indevolt_modbus:
   slow_modbus_controller_id: ind_slow   # optional
 ```
 
-See `test_indevolt_modbus_tcp.yaml` in this directory and the package `code/device_indevolt_modbus.yaml`.
+See `test_indevolt_modbus_tcp.yaml` and `test_indevolt_modbus_rtu.yaml` in this directory and the package `code/device_indevolt_modbus.yaml`.
 
 ## Conventions
 
@@ -276,11 +337,48 @@ Every platform block carries `indevolt_modbus_id:` pointing at the hub.
 The table has two **read / write** registers for the grid meter: `meter_power` (1247, signed 32-bit, W, "Meter phase U
 power") and `meter_state` (1246, 0 = disconnected, 1 = connected). In the `Self-consumption` system mode
 (`system_mode`) the battery regulates on the meter it sees. A battery without its own meter (or CT) can therefore
-be given the measure of **your** meter (Shelly, Linky...): write it to `meter_power` and turn `meter_state` on.
+be given the measure of **your** meter (Shelly, Linky, JSY...).
+
+### Directly from a sensor of the same ESP32: `power_grid`
+
+When the meter is read by this ESP32 too, give the id of its sensor to the hub: the value is written straight to the
+register, with no Home Assistant round trip and no `number.set`.
 
 ```yaml
 sensor:
-  - platform: homeassistant            # or any local sensor (Shelly Pro 3EM, JSY...)
+  - platform: template            # any sensor of this ESP32 (shelly, jsy, teleinfo, ...)
+    id: grid_power
+    unit_of_measurement: W        # + = import from the grid
+    ...
+
+indevolt_modbus:
+  id: ind
+  modbus_controller_id: ind_fast
+  power_grid: grid_power          # optional
+  power_grid_invert: false        # optional, set true if the battery expects positive = export
+  power_grid_enable_meter: true   # optional, write meter_state = 1 before the first value
+```
+
+- **Event driven**: every new value of the sensor is written to the register **at once**; the rate of your meter is
+  the pace (there is no interval option). The write is one "write multiple registers" frame (signed 32-bit, high
+  register first, rounded to the watt).
+- **Latest value wins**: if the meter updates faster than the bus can send (the battery wants >= 1 s between two
+  requests, see `send_wait_time` of the `modbus` bus), the values that arrive while a write is still waiting in the
+  queue are dropped except the newest one, which leaves right after the previous frame. The queue never grows and
+  the battery always gets the freshest measure.
+- After every (re)connection of the battery, `meter_state` is set to 1 first (unless `power_grid_enable_meter:
+  false`), then the value follows.
+- Nothing is written while the battery does not answer, nor for a NaN value. If the meter stops publishing, nothing
+  is sent either (no keep-alive): if the battery turns out to need one, say so and it can be added.
+- With `power_grid` set, do not also write `meter_power` / `meter_state` from Home Assistant.
+
+### From Home Assistant: `meter_power` number
+
+Without `power_grid`, the same registers are available as the `meter_power` number and the `meter_state` switch:
+
+```yaml
+sensor:
+  - platform: homeassistant
     id: grid_power
     entity_id: sensor.grid_power       # + = import from the grid
     on_value:
@@ -298,9 +396,10 @@ number:
 ```
 
 What the documentation does **not** say, to be checked on a real battery before relying on it: how the battery arbitrates
-between this value and a meter it measures itself, the sign convention (assumed: positive = import), whether a
-timeout makes the battery fall back when the value is not refreshed, and whether the write is persistent. Write it
-at the pace the battery accepts requests (a few seconds) and watch the `battery_power` response.
+between this value and a meter it measures itself, the sign convention (assumed: positive = import, hence
+`power_grid_invert`), whether a timeout makes the battery fall back when the value is not refreshed, and whether the
+write goes to flash (users report the question is unanswered): so a meter publishing every second
+means one write per second: slow the sensor down (`throttle`, `update_interval`) if the battery does not need more.
 
 ## Real-time control
 

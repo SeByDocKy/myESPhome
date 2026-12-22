@@ -1,6 +1,7 @@
 # Indevolt SolidFlex / PowerFlex 2000, 3000 and SolidFlex 1200 over Modbus TCP (component indevolt_modbus).
-# Modbus must be enabled in the INDEVOLT app (TCP port 8899, slave address 1). RTU / RS485 is not supported yet by
-# the battery firmware.
+# Modbus must be enabled in the INDEVOLT app (TCP port 8899, slave address 1). The package only needs the id of a
+# `modbus` bus: Modbus TCP (tcp_uart + modbus_tcp_uart) today, Modbus RTU / RS485 once the battery firmware supports it
+# (see test_indevolt_modbus_tcp.yaml and test_indevolt_modbus_rtu.yaml).
 # Start read-only: the numbers / selects / switches below are commented out. Compare the values with the INDEVOLT app
 # before any write. Keep only the entities you need: the battery answers one request at a time (1 s minimum between
 # two requests), so every entity declared is one more register to poll.
@@ -27,6 +28,8 @@ indevolt_modbus:
   id: ${indevolt_id}
   modbus_controller_id: ${indevolt_name}_fast_modbus_controller
   slow_modbus_controller_id: ${indevolt_name}_slow_modbus_controller
+  # Grid meter measured by this ESP32, written straight to the battery meter register (see the README)
+  # power_grid: grid_power
 
 sensor:
   - platform: indevolt_modbus

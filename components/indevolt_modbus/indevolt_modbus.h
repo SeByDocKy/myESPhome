@@ -9,6 +9,9 @@
 #ifdef USE_BINARY_SENSOR
 #include "esphome/components/binary_sensor/binary_sensor.h"
 #endif
+#ifdef USE_SENSOR
+#include "esphome/components/sensor/sensor.h"
+#endif
 
 #include <algorithm>
 #include <cctype>
@@ -31,6 +34,9 @@ using modbus_controller::WriterEntity;
 
 // BatteryState: exists on every firmware, read by the hub to know that the battery answers (connection sensor)
 static constexpr uint16_t REG_HEARTBEAT = 6563;
+// Grid meter registers (read / write): MeterState (0 = disconnected, 1 = connected) and MeterPu (signed 32-bit, W)
+static constexpr uint16_t REG_METER_STATE = 1246;
+static constexpr uint16_t REG_METER_POWER = 1247;
 
 class IndevoltModbusHub;
 
@@ -155,6 +161,13 @@ class IndevoltModbusHub : public Component {
   void set_connection_sensor(binary_sensor::BinarySensor *sensor) { this->connection_sensor_ = sensor; }
 #endif
 
+#ifdef USE_SENSOR
+  /// Grid power measured by another component of this ESP32 (W, positive = import): written to the meter register
+  void set_power_grid_sensor(sensor::Sensor *sensor) { this->power_grid_sensor_ = sensor; }
+  void set_power_grid_invert(bool invert) { this->power_grid_invert_ = invert; }
+  void set_power_grid_enable_meter(bool enable) { this->power_grid_enable_meter_ = enable; }
+#endif
+
   /// Queue a "write single register" (FC 0x06)
   void write_register(uint16_t reg, uint16_t value);
   /// Queue a "write multiple registers" (FC 0x10), used for the 32-bit values
@@ -162,6 +175,10 @@ class IndevoltModbusHub : public Component {
 
  protected:
   void set_connected_(bool connected);
+#ifdef USE_SENSOR
+  void on_power_grid_(float value);
+  void flush_power_grid_();
+#endif
 
   ModbusController *controller_{nullptr};
   ModbusController *slow_controller_{nullptr};
@@ -171,6 +188,15 @@ class IndevoltModbusHub : public Component {
 
   bool connected_{false};
   bool connected_known_{false};
+#ifdef USE_SENSOR
+  sensor::Sensor *power_grid_sensor_{nullptr};
+  bool power_grid_invert_{false};
+  bool power_grid_enable_meter_{true};
+  bool meter_enabled_{false};   // MeterState written since the battery last answered
+  float power_grid_latest_{0.0f};
+  bool power_grid_dirty_{false};      // a value received and not written yet
+  bool power_grid_in_flight_{false};  // a write is queued and its frame has not reached the wire yet
+#endif
 #ifdef USE_BINARY_SENSOR
   binary_sensor::BinarySensor *connection_sensor_{nullptr};
 #endif

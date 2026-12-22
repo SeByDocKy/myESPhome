@@ -1,0 +1,62 @@
+# Indevolt SolidFlex / PowerFlex over Modbus RTU / RS485, read-only.
+# PREPARED ONLY: INDEVOLT's documentation says Modbus RTU is "not supported yet, coming soon" (no pinout nor serial
+# parameters published). 9600 8N1 below is a placeholder: use the values of the documentation once RTU is released.
+# The ESP32 talks to the RS485 port of the battery through an RS485 <-> TTL converter (swap A and B if nothing answers).
+# Start read-only and compare the readings with the INDEVOLT app before any write.
+
+substitutions:
+  name: test_indevolt_modbus_rtu
+
+esphome:
+  name: ${name}
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+time:
+  - platform: sntp
+    id: my_time
+
+uart:
+  id: uart_0
+  tx_pin: GPIO17
+  rx_pin: GPIO16
+  baud_rate: 9600
+  stop_bits: 1
+  parity: NONE
+
+packages:
+
+  modbus_0:
+    url: https://github.com/SeByDocKy/pvbrain2
+    ref: main
+    refresh: 0s
+    files:
+      - path: 'pvbrain2/base/device_modbus.yaml'
+        vars:
+          modbus_id: 'modbus_0'
+          modbus_uart_id: uart_0
+          modbus_send_wait_time: '1000ms'
+          modbus_turnaround_time: '1000ms'
+
+  indevolt:
+    url: https://github.com/SeByDocKy/myESPhome
+    ref: main
+    refresh: 0s
+    files:
+      - path: 'code/device_indevolt_modbus.yaml'
+        vars:
+          indevolt_name: 'indevolt'
+          indevolt_id: 'indevolt_hub'
+          indevolt_modbus_controller: 'modbus_0'
+          indevolt_modbus_address: '1'
+          indevolt_fast_update_interval: '10s'
+          indevolt_slow_update_interval: '120s'

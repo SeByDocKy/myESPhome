@@ -55,3 +55,13 @@ packages:
           indevolt_modbus_address: '1'
           indevolt_fast_update_interval: '10s'
           indevolt_slow_update_interval: '120s'
+
+# External grid meter read by this ESP32, written straight to the battery meter register (see the README):
+# 1. uncomment `power_grid: grid_power` in the indevolt_modbus hub of the package (or extend it with !extend),
+# 2. give the id of the sensor of your meter:
+# sensor:
+#   - platform: template
+#     id: grid_power
+#     name: ${name}_grid_power
+#     unit_of_measurement: W
+#     lambda: return 0.0;
