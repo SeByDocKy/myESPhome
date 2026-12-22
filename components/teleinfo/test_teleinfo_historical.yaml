@@ -35,6 +35,10 @@ teleinfo:
     default_cosphi: 0.85
     cosphi_samples: 12
     cosphi_min_energy: 4
+    fusion_tau: 20s
+    fusion_max_gain: 3.0
+    fusion_injection_power: 60.0
+    fusion_min_power: 15.0
     # subscribed_power: 6000   # VA, read from the TIC when omitted
     # apparent_power_tag: PAPP
     energy_tags: [BASE]   # e.g. [HCHC, HCHP] with an off-peak option
@@ -50,6 +54,9 @@ sensor:
   - platform: teleinfo
     tag_name: active_power_edge
     name: ${name}_active_power_edge
+  - platform: teleinfo
+    tag_name: active_power_fusion
+    name: ${name}_active_power_fusion
 
   # Regular tags (published every update_interval)
   - platform: teleinfo

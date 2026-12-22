@@ -307,6 +307,8 @@ void TeleInfo::run_estimator_(uint32_t frame_end_ms) {
     this->publish_virtual_(VTAG_P_COSPHI, o.p_cosphi, "%.1f");
   if (o.p_edge_valid)
     this->publish_virtual_(VTAG_P_EDGE, o.p_edge, "%.1f");
+  if (o.p_fusion_valid)
+    this->publish_virtual_(VTAG_P_FUSION, o.p_fusion, "%.1f");
 }
 
 void TeleInfo::register_teleinfo_listener(TeleInfoListener *listener) { teleinfo_listeners_.push_back(listener); }

@@ -22,6 +22,7 @@ static const uint16_t MAX_TIMESTAMP_SIZE = 14;
 static const char *const VTAG_COSPHI = "cosphi";
 static const char *const VTAG_P_COSPHI = "active_power_cosphi";
 static const char *const VTAG_P_EDGE = "active_power_edge";
+static const char *const VTAG_P_FUSION = "active_power_fusion";
 
 class TeleInfoListener {
  public:
@@ -45,6 +46,9 @@ class TeleInfo final : public PollingComponent, public uart::UARTDevice {
   // the regular tag sensors are still published once per update_interval.
   void enable_power_estimation(const std::string &apparent_power_tag, uint8_t default_cosphi_percent, uint8_t samples,
                                uint8_t min_wh);
+  void configure_fusion(float tau_s, float max_gain, float injection_w, float min_w) {
+    this->estimator_.configure_fusion(tau_s, max_gain, injection_w, min_w);
+  }
   void add_energy_tag(const std::string &tag) { this->energy_tags_.push_back(tag); }
   void set_subscribed_power(uint32_t va) { this->subscribed_power_override_ = va; }
 

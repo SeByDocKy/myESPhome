@@ -20,11 +20,16 @@ CONF_SUBSCRIBED_POWER = "subscribed_power"
 CONF_DEFAULT_COSPHI = "default_cosphi"
 CONF_COSPHI_SAMPLES = "cosphi_samples"
 CONF_COSPHI_MIN_ENERGY = "cosphi_min_energy"
+CONF_FUSION_TAU = "fusion_tau"
+CONF_FUSION_MAX_GAIN = "fusion_max_gain"
+CONF_FUSION_INJECTION_POWER = "fusion_injection_power"
+CONF_FUSION_MIN_POWER = "fusion_min_power"
 
 # Tags of the virtual sensors fed by the estimators (see teleinfo.h)
 VTAG_COSPHI = "cosphi"
 VTAG_P_COSPHI = "active_power_cosphi"
 VTAG_P_EDGE = "active_power_edge"
+VTAG_P_FUSION = "active_power_fusion"
 
 POWER_ESTIMATION_SCHEMA = cv.Schema(
     {
@@ -37,6 +42,17 @@ POWER_ESTIMATION_SCHEMA = cv.Schema(
         ),
         cv.Optional(CONF_COSPHI_SAMPLES, default=12): cv.int_range(min=2, max=12),
         cv.Optional(CONF_COSPHI_MIN_ENERGY, default=4): cv.int_range(min=1, max=20),
+        cv.Optional(CONF_FUSION_TAU, default="20s"): cv.All(
+            cv.positive_time_period_seconds,
+            cv.Range(min=cv.TimePeriod(seconds=1), max=cv.TimePeriod(seconds=600)),
+        ),
+        cv.Optional(CONF_FUSION_MAX_GAIN, default=3.0): cv.float_range(min=1.0, max=10.0),
+        cv.Optional(CONF_FUSION_INJECTION_POWER, default=60.0): cv.float_range(
+            min=0.0, max=5000.0
+        ),
+        cv.Optional(CONF_FUSION_MIN_POWER, default=15.0): cv.float_range(
+            min=1.0, max=500.0
+        ),
     }
 )
 
@@ -100,6 +116,14 @@ async def to_code(config: ConfigType) -> None:
                 int(round(est[CONF_DEFAULT_COSPHI] * 100)),
                 est[CONF_COSPHI_SAMPLES],
                 est[CONF_COSPHI_MIN_ENERGY],
+            )
+        )
+        cg.add(
+            var.configure_fusion(
+                est[CONF_FUSION_TAU].total_seconds,
+                est[CONF_FUSION_MAX_GAIN],
+                est[CONF_FUSION_INJECTION_POWER],
+                est[CONF_FUSION_MIN_POWER],
             )
         )
         for tag in est[CONF_ENERGY_TAGS]:

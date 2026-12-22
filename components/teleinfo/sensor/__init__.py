@@ -104,6 +104,7 @@ TIC_TAG_CONFIGS = {
     "cosphi": _ESTIMATED_COSPHI,
     "active_power_cosphi": _ESTIMATED_POWER,
     "active_power_edge": _ESTIMATED_POWER,
+    "active_power_fusion": _ESTIMATED_POWER,
     # Standard mode
     "EA": _ENERGY,
     "ER": _REACTIVE_ENERGY,

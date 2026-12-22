@@ -6,7 +6,8 @@ It is the official `teleinfo` component (hub + `sensor` + `text_sensor` platform
 
 * an estimated **cos φ**,
 * a first estimate of the **active power** (`P = S × cos φ`),
-* a second, independent estimate of the **active power** from the Wh index edges (`P = 3600 / Δt`).
+* a second, independent estimate of the **active power** from the Wh index edges (`P = 3600 / Δt`),
+* a third, **signed** estimate (`active_power_fusion`) that merges the two and goes negative when the meter reports 0 VA.
 
 A consumer Linky never publishes the instantaneous active power, only the apparent power (`SINSTS` in standard
 mode, `PAPP` in historical mode) and the active energy index (`EAST`, `BASE`, …). The estimators rebuild an
@@ -36,6 +37,10 @@ teleinfo:
     default_cosphi: 0.85
     cosphi_samples: 12
     cosphi_min_energy: 4
+    fusion_tau: 20s
+    fusion_max_gain: 3.0
+    fusion_injection_power: 60.0
+    fusion_min_power: 15.0
 ```
 
 ### Hub options
@@ -56,6 +61,10 @@ teleinfo:
 | `default_cosphi` | `0.85` | Initial cos φ, used until the first measurements are available |
 | `cosphi_samples` | `12` | Number of samples averaged by the cos φ estimator (2–12) |
 | `cosphi_min_energy` | `4` | Active energy (Wh) to count before a cos φ sample is taken (1–20). Larger = less noise, slower response |
+| `fusion_tau` | `20s` | Time constant of the apparent power low-pass filter of the fusion estimator (1 s–10 min) |
+| `fusion_max_gain` | `3.0` | Upper bound of the S/P gain applied to the fast variations of S (1–10) |
+| `fusion_injection_power` | `60.0` | Power (W, reported as negative) published while the meter reports 0 VA (0–5000) |
+| `fusion_min_power` | `15.0` | Floor (W) applied to the edge level in the fusion estimator (1–500) |
 
 **Important:** when `power_estimation` is present the hub reads **every** frame (about one per second) instead
 of one frame per `update_interval`, because the estimators need the full time resolution. The regular tag
@@ -78,6 +87,7 @@ Require the `power_estimation:` block of the hub. Published at every frame (abou
 | `cosphi` | – | Estimated cos φ (0–1) |
 | `active_power_cosphi` | W | Estimated active power, P = S × cos φ |
 | `active_power_edge` | W | Estimated active power from the Wh index edges, P = 3600 / Δt |
+| `active_power_fusion` | W | Signed estimated active power: edge level + fast variations of S; `-fusion_injection_power` while `SINSTS` is 0 |
 
 #### Standard mode
 
@@ -238,10 +248,28 @@ Its resolution is limited by the 1 Wh quantisation and by the 1 s frame period: 
 (a 300 W load increments every 12 s) and noisy at high power (at 1.5 kW an increment comes every 2–3 frames).
 It is best used as a cross-check, or when the load is small, for instance around zero-injection set points.
 
+### Fusion estimator (`active_power_fusion`)
+
+A complementary filter. The mean level `Pe` comes from the edge estimator (slow, but it needs no assumption on
+cos φ), the fast variations come from the apparent power:
+
+`P = Pe + g × (S − S̄)`, with `S̄` the apparent power low-passed with `fusion_tau` and
+`g = clamp(S̄ / Pe, 1, fusion_max_gain)` (the observed S/P ratio, bounded).
+
+On a consumer Linky the apparent power drops to 0 when the installation injects and the consumption index stops.
+Whenever `SINSTS` is 0 the sensor reports `−fusion_injection_power` (the magnitude of the injection is not
+measurable), which gives a regulator the sign it needs to push back from the injection side. The filter restarts
+when the apparent power comes back. No value is published until the edge estimator has a first interval, except
+the negative value while injecting.
+
+This relies on the meter reporting `SINSTS = 0` while injecting. It holds in the simulation; verify it on your
+own Linky before relying on it.
+
 ## Limitations
 
-* Consumption only. When the meter injects, `SINSTS` is 0 and the index does not increase, so both estimators
-  give 0 W: they never output a negative power.
+* `active_power_cosphi` and `active_power_edge` are consumption only: when the meter injects, `SINSTS` is 0 and
+  the index does not increase, so both give 0 W. Only `active_power_fusion` can be negative, and then only as a
+  fixed value.
 * Single power value: three-phase meters are handled through the total (`SINSTS`/`PAPP`), not per phase.
 * The cos φ estimate needs some time to converge after boot (the first samples are discarded and the window
   starts at `default_cosphi`). Expect a few minutes with a loaded line.
@@ -262,7 +290,18 @@ the active power, in W, after settling:
 | Mixed household | 25.6 | 36.2 | 11.5 | 33.1 |
 | Standby 30 W, cos φ 0.5 | 30.0 | 21.0 | 0.0 | 0.0 |
 
-These are simulated loads with a constant cos φ per load; real appliances are noisier. The component was also
+Signed scenario (zero-injection: a load of about 300 W, a reactive part, and an inverter following it with a slow
+random offset, so the net power crosses 0; the meter reports 0 VA while injecting). Mean absolute error against the
+true net power, in W, and share of frames where the sign of `active_power_fusion` is right:
+
+| Scenario | `active_power_cosphi` (W) | `active_power_edge` (W) | `active_power_fusion` (W) | Fusion sign correct (%) |
+|---|---|---|---|---|
+| Load noise 5 W | 74.5 | 87.8 | 34.9 | 99.6 |
+| Load noise 40 W | 82.7 | 96.6 | 41.6 | 98.3 |
+| Load noise 40 W + 1 kW hob cycling every 5 s | 280.8 | 508.6 | 385.7 | 99.0 |
+
+With a fast, large load cycling (last row) the fusion is worse than the cos φ estimator: its gain is a bounded
+guess of the S/P ratio. These are simulated loads with a constant cos φ per load; real appliances are noisier. The component was also
 built for the ESPHome `host` platform and fed with synthetic standard-mode frames through a pseudo-terminal.
 
 The component root also contains two complete configurations declaring every entity of each mode:

@@ -16,6 +16,12 @@
 //     The idea comes from the Tasmota teleinfo driver by Nicolas Bernaerts; this is an
 //     independent re-implementation of the principle (not a copy of the code).
 //
+//  3. "fusion" estimator (signed): complementary filter. The mean level comes from the edge
+//     estimator (slow but unbiased), the fast variations come from the apparent power S
+//     (fast but with an unknown cos(phi)), scaled by the observed S/P ratio. On a consumer
+//     meter SINSTS drops to 0 when the installation injects, which gives the sign: the
+//     output is then a fixed negative value.
+//
 //  2. "edge" estimator: each time the Wh index increments, the elapsed time since the
 //     previous increment gives the mean active power over that interval:
 //     P = k x 3600 / dt. It does not need the apparent power at all, but its resolution
@@ -44,6 +50,8 @@ class PowerEstimator {
     float p_cosphi{0.0f};  // W
     bool p_edge_valid{false};
     float p_edge{0.0f};  // W
+    bool p_fusion_valid{false};
+    float p_fusion{0.0f};  // W, negative while SINSTS == 0
   };
 
   PowerEstimator() { this->reset_(); }
@@ -55,6 +63,16 @@ class PowerEstimator {
     this->default_cosphi_ = std::min(1.0f, std::max(0.05f, default_cosphi));
     this->samples_ = std::min<uint8_t>(MAX_SAMPLES, std::max<uint8_t>(2, samples));
     this->reset_();
+  }
+
+  // Fusion estimator parameters. tau_s: time constant of the apparent power low-pass filter;
+  // max_gain: upper bound of the S variation to P variation gain (>= 1); injection_w: value
+  // output (as a negative power) while the meter reports 0 VA; min_w: floor of the edge level.
+  void configure_fusion(float tau_s, float max_gain, float injection_w, float min_w) {
+    this->fusion_tau_s_ = std::max(1.0f, tau_s);
+    this->fusion_max_gain_ = std::max(1.0f, max_gain);
+    this->fusion_injection_w_ = std::max(0.0f, injection_w);
+    this->fusion_min_w_ = std::max(1.0f, min_w);
   }
 
   // Subscribed apparent power in VA. Used to split the load range in pages.
@@ -90,6 +108,7 @@ class PowerEstimator {
       this->have_inc_ = false;
       this->last_dt_ms_ = 0;
       this->n_period_ = 0;
+      this->slp_valid_ = false;
       return this->out_;
     }
 
@@ -116,6 +135,7 @@ class PowerEstimator {
       this->out_.p_edge_valid = true;
       this->out_.p_edge = 3600000.0f * static_cast<float>(this->last_k_) / static_cast<float>(dt);
     }
+    this->update_fusion_(duration_ms, apparent_va);
     return this->out_;
   }
 
@@ -207,6 +227,33 @@ class PowerEstimator {
     this->page_value_[page] = this->cosphi_;
   }
 
+  // ---- fusion estimator ----------------------------------------------------------------
+  void update_fusion_(float duration_ms, uint32_t apparent_va) {
+    if (apparent_va == 0) {
+      // Consumer meter: 0 VA means the installation is injecting (or idle). The magnitude of
+      // the injection is unknown, a fixed value is reported to give the sign to the regulator.
+      this->slp_valid_ = false;
+      this->out_.p_fusion_valid = true;
+      this->out_.p_fusion = -this->fusion_injection_w_;
+      return;
+    }
+    const float s = static_cast<float>(apparent_va);
+    if (!this->slp_valid_) {
+      this->slp_ = s;
+      this->slp_valid_ = true;
+    } else {
+      const float a = std::exp(-duration_ms / 1000.0f / this->fusion_tau_s_);
+      this->slp_ = a * this->slp_ + (1.0f - a) * s;
+    }
+    if (!this->out_.p_edge_valid)
+      return;
+    const float pe = std::max(this->out_.p_edge, this->fusion_min_w_);
+    // S/P ratio observed on the slow level, bounded: the fast variation of S is scaled by it
+    const float g = std::min(std::max(this->slp_ / pe, 1.0f), this->fusion_max_gain_);
+    this->out_.p_fusion_valid = true;
+    this->out_.p_fusion = pe + g * (s - this->slp_);
+  }
+
   // ---- edge estimator ------------------------------------------------------------------
   void update_edge_(uint32_t now_ms, uint32_t de_wh) {
     if (de_wh == 0)
@@ -247,6 +294,14 @@ class PowerEstimator {
   uint32_t t_inc_ms_{0};
   uint32_t last_dt_ms_{0};
   uint32_t last_k_{0};
+
+  // fusion state
+  float fusion_tau_s_{20.0f};
+  float fusion_max_gain_{3.0f};
+  float fusion_injection_w_{60.0f};
+  float fusion_min_w_{15.0f};
+  bool slp_valid_{false};
+  float slp_{0.0f};
 
   Output out_{};
 };

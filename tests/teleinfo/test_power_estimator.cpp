@@ -46,6 +46,48 @@ static int run(const char *name, int seconds, std::function<Load(int)> profile, 
   return 0;
 }
 
+
+// Signed scenario (zero-injection): a load plus an inverter that follows it with a slow random
+// offset. The consumer meter reports 0 VA and freezes its index while the net power is negative.
+static int run_signed(const char *name, double sigma, double hob_w, bool check) {
+  PowerEstimator est;
+  est.configure(0.85f, 12);
+  est.set_subscribed_power(6000);
+  double energy = 5000.0, lp = 300.0, pinv = 300.0, noise = 0.0, off = 0.0;
+  int next_off = 0;
+  uint32_t now = 100000;
+  Stats s_f, s_c, s_e;
+  int sign_ok = 0, sign_n = 0;
+  for (int t = 0; t < 7200; t++) {
+    now += 1000;
+    noise = 0.9 * noise + sigma * (rnd() - 0.5) * 2.0 * 0.436;
+    double hob = (hob_w > 0 && ((t / 5) % 2 == 0)) ? hob_w : 0.0;
+    double pl = std::max(20.0, 300.0 + noise) + hob;
+    double q = 60.0 + 0.3 * pl;
+    if (t >= next_off) { off = (rnd() - 0.5) * 2.0 * 200.0; next_off = t + 30 + (int)(rnd() * 120); }
+    lp += (pl - lp) * (1.0 - std::exp(-1.0 / 10.0));
+    double u = std::min(1000.0, std::max(0.0, lp + off));
+    pinv += (u - pinv) * (1.0 - std::exp(-1.0 / 3.0));
+    double net = pl - pinv;
+    double S = 0.0;
+    if (net > 0) { energy += net / 3600.0; S = std::hypot(net, q); }
+    auto o = est.on_frame(now, (uint32_t)std::lround(S), (uint64_t)std::floor(energy));
+    if (t < 900) continue;
+    if (o.p_fusion_valid) {
+      s_f.add(o.p_fusion - net);
+      sign_n++;
+      if ((o.p_fusion < 0) == (net < 0)) sign_ok++;
+    }
+    if (o.p_cosphi_valid) s_c.add(o.p_cosphi - net);
+    if (o.p_edge_valid) s_e.add(o.p_edge - net);
+  }
+  double sign_pct = sign_n ? 100.0 * sign_ok / sign_n : 0;
+  printf("%-34s  MAE[W]  cosphi-est:%7.1f  edge:%7.1f  fusion:%7.1f   fusion sign ok: %.1f %%\n", name, s_c.mae(), s_e.mae(),
+         s_f.mae(), sign_pct);
+  if (check && sign_pct < 90.0) { printf("  FAIL: fusion sign accuracy %.1f %% < 90 %%\n", sign_pct); return 1; }
+  return 0;
+}
+
 int main() {
   int fails = 0;
   // 1. Constant 1500 W, cos 0.90
@@ -81,6 +123,10 @@ int main() {
     printf("%-34s  %s\n", "index going backwards", (!o.p_cosphi_valid && !o.p_edge_valid) ? "ok" : "FAIL");
     if (o.p_cosphi_valid) fails++;
   }
+  // 7. Signed scenarios (active power can be negative, the consumer meter reports 0 VA when injecting)
+  fails += run_signed("signed, sigma 5 W", 5, 0, true);
+  fails += run_signed("signed, sigma 40 W", 40, 0, true);
+  fails += run_signed("signed, sigma 40 W + 1 kW hob", 40, 1000, true);
   printf("%s\n", fails ? "SOME TESTS FAILED" : "ALL TESTS PASSED");
   return fails ? 1 : 0;
 }
