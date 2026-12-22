@@ -98,8 +98,11 @@ class BatteryPlanner : public PollingComponent {
   void set_allow_grid_charge(bool v) { this->allow_grid_charge_ = v; }
   bool get_allow_grid_charge() const { return this->allow_grid_charge_; }
   void set_control_mode(ControlMode m) {
-    if (m != this->mode_)
+    if (m != this->mode_) {
       this->forecast_dirty_ = true;  // replan at once: no plan is computed in self_consumption
+      if (m == ControlMode::SELF_CONSUMPTION)
+        this->plan_valid_ = false;  // the plan is going to age: after the return, wait for a fresh one
+    }
     this->mode_ = m;
   }
   ControlMode get_control_mode() const { return this->mode_; }

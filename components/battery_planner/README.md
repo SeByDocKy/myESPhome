@@ -261,7 +261,9 @@ flowchart TD
 
 `soc_min` / `soc_max` apply, `allow_grid_charge` is ignored (the battery never charges from the grid), and
 `plan_valid` is off with `planned_power` at 0 while the mode is active. The load profile keeps being learned, so a
-later return to another mode starts from an up-to-date profile.
+later return to another mode starts from an up-to-date profile. On that return no parameter has to be restored (the
+mode changes none of them): the old plan is discarded and a new one is computed at once, and the outputs stay at 0
+until it is ready, a few seconds at most.
 
 There is no loop on the grid power: PV that exceeds the charge power, or that arrives when the battery is full, is
 still exported unless the inverter limits it. So this is self-consumption, not a strict zero injection.

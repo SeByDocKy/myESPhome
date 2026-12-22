@@ -409,8 +409,8 @@ void BatteryPlanner::loop() {
     this->done_.store(false);
   }
   this->busy_.store(false);
-  if (!r.ok)
-    return;
+  if (!r.ok || this->mode_ == ControlMode::SELF_CONSUMPTION)
+    return;  // a plan that finishes after a switch to self_consumption is dropped
   this->plan_valid_ = true;
   this->plan_slot_ = r.slot_start;
   this->plan_c_kw_ = r.charge_kw;
