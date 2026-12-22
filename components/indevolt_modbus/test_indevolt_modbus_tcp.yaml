@@ -1,8 +1,8 @@
 # Indevolt SolidFlex / PowerFlex over Modbus TCP (port 8899, slave 1), read-only.
 # Start read-only and compare the readings with the INDEVOLT app before any write.
-# Modbus TCP goes through the serial-over-TCP components of ESPHome PRs #20061 and #20198 (not merged yet: their
-# syntax is the one announced for them). Modbus must be enabled in the INDEVOLT app.
-# The pull requests, tcp_uart, modbus_tcp_uart and the modbus bus are declared by pvbrain2's device_modbus_tcp.yaml.
+# Modbus TCP goes through modbus_tcp_uart of ESPHome PR #20061 (modbus, modbus_base, modbus_tcp_uart; not merged yet:
+# its syntax is the one announced for it). Modbus must be enabled in the INDEVOLT app.
+# The pull request, tcp_uart, modbus_tcp_uart and the modbus bus are declared by pvbrain2's device_modbus_tcp.yaml.
 
 substitutions:
   name: test_indevolt_modbus

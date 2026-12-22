@@ -12,10 +12,9 @@ is polled too often. The Modbus map brings what the HTTP API does not have, abov
 [Feeding an external meter](#feeding-an-external-meter-zero-injection--self-consumption)).
 
 Requires **ESPHome 2026.11.0** or later (`modbus_controller` with `SensorItem` / `WriterEntity`). Modbus TCP also needs
-the serial-over-TCP components of the ESPHome pull requests
-[#20061](https://github.com/esphome/esphome/pull/20061) (`modbus_tcp_uart`) and
-[#20198](https://github.com/esphome/esphome/pull/20198) (`tcp_uart` / `uart`), not merged yet: the syntax is the
-one announced for them (the same as the `marstek` component).
+the ESPHome pull request [#20061](https://github.com/esphome/esphome/pull/20061) (`modbus`, `modbus_base` and
+`modbus_tcp_uart`), not merged yet: the syntax is the one announced for it. The serial-over-TCP `tcp_uart` component
+no longer needs a pull request.
 
 ## What the documentation says about the connection
 
@@ -49,10 +48,7 @@ translation in front of the `modbus` bus). These blocks are what pvbrain2's `dev
 ```yaml
 external_components:
   - source: github://pr#20061
-    components: [modbus_tcp_uart]
-    refresh: 10s
-  - source: github://pr#20198
-    components: [ble_nus, tcp_uart, uart, usb_cdc_acm, usb_uart]
+    components: [modbus, modbus_base, modbus_tcp_uart]
     refresh: 10s
 
 tcp_uart:
