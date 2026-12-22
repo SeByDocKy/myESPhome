@@ -1,10 +1,10 @@
-# Indevolt SolidFlex / PowerFlex 2000, 3000 and SolidFlex 1200 over Modbus TCP (component indevolt_modbus).
-# Modbus must be enabled in the INDEVOLT app (TCP port 8899, slave address 1). The package only needs the id of a
-# `modbus` bus: Modbus TCP (tcp_uart + modbus_tcp_uart) today, Modbus RTU / RS485 once the battery firmware supports it
-# (see test_indevolt_modbus_tcp.yaml and test_indevolt_modbus_rtu.yaml).
-# Start read-only: the numbers / selects / switches below are commented out. Compare the values with the INDEVOLT app
-# before any write. Keep only the entities you need: the battery answers one request at a time (1 s minimum between
-# two requests), so every entity declared is one more register to poll.
+# Indevolt SolidFlex / PowerFlex 2000, 3000 and SolidFlex 1200 over Modbus (component indevolt_modbus): EVERY entity of
+# the register table (GENERATED from components/indevolt_modbus/registers.py). Modbus must be enabled in the INDEVOLT
+# app (TCP port 8899, slave address 1). The package only needs the id of a `modbus` bus: Modbus TCP
+# (tcp_uart + modbus_tcp_uart) today, Modbus RTU / RS485 once the battery firmware supports it (see
+# test_indevolt_modbus_tcp.yaml and test_indevolt_modbus_rtu.yaml).
+# Keep the entities you need: the battery answers one request at a time (1 s minimum between two requests), so every
+# entity declared is one more register to poll, and the numbers / selects / switches write to the battery.
 # Package vars: indevolt_name, indevolt_id, indevolt_modbus_controller (id of the modbus bus), indevolt_modbus_address,
 # indevolt_fast_update_interval, indevolt_slow_update_interval.
 
@@ -31,68 +31,363 @@ indevolt_modbus:
   # Grid meter measured by this ESP32, written straight to the battery meter register (see the README)
   # power_grid: grid_power
 
+
 sensor:
   - platform: indevolt_modbus
     indevolt_modbus_id: ${indevolt_id}
-    battery_soc:
-      name: ${name}_${indevolt_name}_battery_soc
-      id: ${indevolt_name}_battery_soc
-    battery_power:   # positive = charging, negative = discharging
-      name: ${name}_${indevolt_name}_battery_power
-      id: ${indevolt_name}_battery_power
-    home_power:
+    home_power:   # reg 154
       name: ${name}_${indevolt_name}_home_power
-    inv_power:
-      name: ${name}_${indevolt_name}_inverter_power
-    ac_output_power:
+    inv_power:   # reg 174
+      name: ${name}_${indevolt_name}_inv_power
+    inv_voltage:   # reg 110
+      name: ${name}_${indevolt_name}_inv_voltage
+    inv_current:   # reg 103
+      name: ${name}_${indevolt_name}_inv_current
+    inv_frequency:   # reg 116
+      name: ${name}_${indevolt_name}_inv_frequency
+    inv_apparent_power:   # reg 118
+      name: ${name}_${indevolt_name}_inv_apparent_power
+    inv_reactive_power:   # reg 120
+      name: ${name}_${indevolt_name}_inv_reactive_power
+    inv_power_factor:   # reg 122
+      name: ${name}_${indevolt_name}_inv_power_factor
+    ac_output_power:   # reg 1284
       name: ${name}_${indevolt_name}_ac_output_power
-    pv_power:
+    grid_voltage:   # reg 7591
+      name: ${name}_${indevolt_name}_grid_voltage
+    grid_frequency:   # reg 7592
+      name: ${name}_${indevolt_name}_grid_frequency
+    bypass_power:   # reg 7553
+      name: ${name}_${indevolt_name}_bypass_power
+    pv_power:   # reg 2250
       name: ${name}_${indevolt_name}_pv_power
-    battery_charge_energy_today:
-      name: ${name}_${indevolt_name}_battery_charge_energy_today
-    battery_discharge_energy_today:
-      name: ${name}_${indevolt_name}_battery_discharge_energy_today
-    battery_charge_energy_total:
+    pv_energy_today:   # reg 124..125
+      name: ${name}_${indevolt_name}_pv_energy_today
+    pv_energy_total:   # reg 7512..7513
+      name: ${name}_${indevolt_name}_pv_energy_total
+    battery_power:   # reg 6564
+      name: ${name}_${indevolt_name}_battery_power
+    battery_soc:   # reg 7599
+      name: ${name}_${indevolt_name}_battery_soc
+    battery_charge_energy_total:   # reg 1269..1270
       name: ${name}_${indevolt_name}_battery_charge_energy_total
-    battery_discharge_energy_total:
+    battery_discharge_energy_total:   # reg 1271..1272
       name: ${name}_${indevolt_name}_battery_discharge_energy_total
+    battery_charge_energy_today:   # reg 7519..7520
+      name: ${name}_${indevolt_name}_battery_charge_energy_today
+    battery_discharge_energy_today:   # reg 7521..7522
+      name: ${name}_${indevolt_name}_battery_discharge_energy_today
+    remaining_charge_time:   # reg 1282
+      name: ${name}_${indevolt_name}_remaining_charge_time
+    remaining_discharge_time:   # reg 1283
+      name: ${name}_${indevolt_name}_remaining_discharge_time
+    no_full_charge_time:   # reg 7600
+      name: ${name}_${indevolt_name}_no_full_charge_time
+    ac_input_energy_total:   # reg 170..171
+      name: ${name}_${indevolt_name}_ac_input_energy_total
+    ac_charge_energy_total:   # reg 7510..7511
+      name: ${name}_${indevolt_name}_ac_charge_energy_total
+    ongrid_output_energy_today:   # reg 7549..7550
+      name: ${name}_${indevolt_name}_ongrid_output_energy_today
+    offgrid_output_energy_today:   # reg 7551..7552
+      name: ${name}_${indevolt_name}_offgrid_output_energy_today
+    bypass_energy_total:   # reg 196..197
+      name: ${name}_${indevolt_name}_bypass_energy_total
+    bypass_energy_today:   # reg 198..199
+      name: ${name}_${indevolt_name}_bypass_energy_today
+    microinverter_energy_total:   # reg 7545..7546
+      name: ${name}_${indevolt_name}_microinverter_energy_total
+    microinverter_energy_today:   # reg 7547..7548
+      name: ${name}_${indevolt_name}_microinverter_energy_today
+    rated_capacity:   # reg 89
+      name: ${name}_${indevolt_name}_rated_capacity
+    max_charge_power:   # reg 90
+      name: ${name}_${indevolt_name}_max_charge_power
+    max_discharge_power:   # reg 91
+      name: ${name}_${indevolt_name}_max_discharge_power
+    rated_output_power:   # reg 81
+      name: ${name}_${indevolt_name}_rated_output_power
+    max_active_power:   # reg 83
+      name: ${name}_${indevolt_name}_max_active_power
+    ongrid_rated_power:   # reg 7541
+      name: ${name}_${indevolt_name}_ongrid_rated_power
+    offgrid_rated_voltage:   # reg 7537
+      name: ${name}_${indevolt_name}_offgrid_rated_voltage
+    offgrid_rated_frequency:   # reg 7538
+      name: ${name}_${indevolt_name}_offgrid_rated_frequency
+    offgrid_rated_power:   # reg 7539
+      name: ${name}_${indevolt_name}_offgrid_rated_power
+    mppt_channels:   # reg 78
+      name: ${name}_${indevolt_name}_mppt_channels
+    mppt_rated_power:   # reg 7540
+      name: ${name}_${indevolt_name}_mppt_rated_power
+    max_strings:   # reg 80
+      name: ${name}_${indevolt_name}_max_strings
+    shutdown_count:   # reg 7586
+      name: ${name}_${indevolt_name}_shutdown_count
+    pv0_current:   # reg 2219
+      name: ${name}_${indevolt_name}_pv0_current
+    pv0_voltage:   # reg 2220
+      name: ${name}_${indevolt_name}_pv0_voltage
+    pv0_power:   # reg 2221
+      name: ${name}_${indevolt_name}_pv0_power
+    pv1_current:   # reg 2239
+      name: ${name}_${indevolt_name}_pv1_current
+    pv1_voltage:   # reg 2240
+      name: ${name}_${indevolt_name}_pv1_voltage
+    pv1_power:   # reg 2241
+      name: ${name}_${indevolt_name}_pv1_power
+    pv2_current:   # reg 2260
+      name: ${name}_${indevolt_name}_pv2_current
+    pv2_voltage:   # reg 2261
+      name: ${name}_${indevolt_name}_pv2_voltage
+    pv2_power:   # reg 2262
+      name: ${name}_${indevolt_name}_pv2_power
+    pv3_current:   # reg 2280
+      name: ${name}_${indevolt_name}_pv3_current
+    pv3_voltage:   # reg 2281
+      name: ${name}_${indevolt_name}_pv3_voltage
+    pv3_power:   # reg 2282
+      name: ${name}_${indevolt_name}_pv3_power
+    mb_soc:   # reg 7593
+      name: ${name}_${indevolt_name}_mb_soc
+    mb_soh:   # reg 6007
+      name: ${name}_${indevolt_name}_mb_soh
+    mb_voltage:   # reg 6010
+      name: ${name}_${indevolt_name}_mb_voltage
+    mb_current:   # reg 6108
+      name: ${name}_${indevolt_name}_mb_current
+    mb_cycles:   # reg 6008..6009
+      name: ${name}_${indevolt_name}_mb_cycles
+    mb_min_cell_temperature:   # reg 6018
+      name: ${name}_${indevolt_name}_mb_min_cell_temperature
+    mb_heater_temperature:   # reg 6594
+      name: ${name}_${indevolt_name}_mb_heater_temperature
+    mb_heater_power:   # reg 6595
+      name: ${name}_${indevolt_name}_mb_heater_power
+    pack0_soc:   # reg 7594
+      name: ${name}_${indevolt_name}_pack0_soc
+    pack0_soh:   # reg 6119
+      name: ${name}_${indevolt_name}_pack0_soh
+    pack0_voltage:   # reg 6122
+      name: ${name}_${indevolt_name}_pack0_voltage
+    pack0_current:   # reg 6220
+      name: ${name}_${indevolt_name}_pack0_current
+    pack0_cycles:   # reg 6120..6121
+      name: ${name}_${indevolt_name}_pack0_cycles
+    pack0_min_cell_temperature:   # reg 6130
+      name: ${name}_${indevolt_name}_pack0_min_cell_temperature
+    pack0_heater_temperature:   # reg 6626
+      name: ${name}_${indevolt_name}_pack0_heater_temperature
+    pack0_heater_power:   # reg 6627
+      name: ${name}_${indevolt_name}_pack0_heater_power
+    pack1_soc:   # reg 7595
+      name: ${name}_${indevolt_name}_pack1_soc
+    pack1_soh:   # reg 6231
+      name: ${name}_${indevolt_name}_pack1_soh
+    pack1_voltage:   # reg 6234
+      name: ${name}_${indevolt_name}_pack1_voltage
+    pack1_current:   # reg 6332
+      name: ${name}_${indevolt_name}_pack1_current
+    pack1_cycles:   # reg 6232..6233
+      name: ${name}_${indevolt_name}_pack1_cycles
+    pack1_min_cell_temperature:   # reg 6242
+      name: ${name}_${indevolt_name}_pack1_min_cell_temperature
+    pack1_heater_temperature:   # reg 6658
+      name: ${name}_${indevolt_name}_pack1_heater_temperature
+    pack1_heater_power:   # reg 6659
+      name: ${name}_${indevolt_name}_pack1_heater_power
+    pack2_soc:   # reg 7596
+      name: ${name}_${indevolt_name}_pack2_soc
+    pack2_soh:   # reg 6343
+      name: ${name}_${indevolt_name}_pack2_soh
+    pack2_voltage:   # reg 6346
+      name: ${name}_${indevolt_name}_pack2_voltage
+    pack2_current:   # reg 6444
+      name: ${name}_${indevolt_name}_pack2_current
+    pack2_cycles:   # reg 6344..6345
+      name: ${name}_${indevolt_name}_pack2_cycles
+    pack2_min_cell_temperature:   # reg 6354
+      name: ${name}_${indevolt_name}_pack2_min_cell_temperature
+    pack2_heater_temperature:   # reg 6690
+      name: ${name}_${indevolt_name}_pack2_heater_temperature
+    pack2_heater_power:   # reg 6691
+      name: ${name}_${indevolt_name}_pack2_heater_power
+    pack3_soc:   # reg 7597
+      name: ${name}_${indevolt_name}_pack3_soc
+    pack3_soh:   # reg 6455
+      name: ${name}_${indevolt_name}_pack3_soh
+    pack3_voltage:   # reg 6458
+      name: ${name}_${indevolt_name}_pack3_voltage
+    pack3_current:   # reg 6556
+      name: ${name}_${indevolt_name}_pack3_current
+    pack3_cycles:   # reg 6456..6457
+      name: ${name}_${indevolt_name}_pack3_cycles
+    pack3_min_cell_temperature:   # reg 6466
+      name: ${name}_${indevolt_name}_pack3_min_cell_temperature
+    pack3_heater_temperature:   # reg 6722
+      name: ${name}_${indevolt_name}_pack3_heater_temperature
+    pack3_heater_power:   # reg 6723
+      name: ${name}_${indevolt_name}_pack3_heater_power
+    pack4_soc:   # reg 7598
+      name: ${name}_${indevolt_name}_pack4_soc
+    pack4_soh:   # reg 6730
+      name: ${name}_${indevolt_name}_pack4_soh
+    pack4_voltage:   # reg 6733
+      name: ${name}_${indevolt_name}_pack4_voltage
+    pack4_current:   # reg 6831
+      name: ${name}_${indevolt_name}_pack4_current
+    pack4_cycles:   # reg 6731..6732
+      name: ${name}_${indevolt_name}_pack4_cycles
+    pack4_min_cell_temperature:   # reg 6741
+      name: ${name}_${indevolt_name}_pack4_min_cell_temperature
+    pack4_heater_temperature:   # reg 6866
+      name: ${name}_${indevolt_name}_pack4_heater_temperature
+    pack4_heater_power:   # reg 6867
+      name: ${name}_${indevolt_name}_pack4_heater_power
 
 binary_sensor:
   - platform: indevolt_modbus
     indevolt_modbus_id: ${indevolt_id}
     modbus_connection:
       name: ${name}_${indevolt_name}_modbus_connection
-    fault_active:
+    fault_active:   # reg 140..141
       name: ${name}_${indevolt_name}_fault_active
+    bypass_mode_microinverter:   # reg 7554
+      name: ${name}_${indevolt_name}_bypass_mode_microinverter
+    mb_heating:   # reg 6593
+      name: ${name}_${indevolt_name}_mb_heating
+    pack0_heating:   # reg 6625
+      name: ${name}_${indevolt_name}_pack0_heating
+    pack1_heating:   # reg 6657
+      name: ${name}_${indevolt_name}_pack1_heating
+    pack2_heating:   # reg 6689
+      name: ${name}_${indevolt_name}_pack2_heating
+    pack3_heating:   # reg 6721
+      name: ${name}_${indevolt_name}_pack3_heating
+    pack4_heating:   # reg 6865
+      name: ${name}_${indevolt_name}_pack4_heating
 
 text_sensor:
   - platform: indevolt_modbus
     indevolt_modbus_id: ${indevolt_id}
-    battery_state:
-      name: ${name}_${indevolt_name}_battery_state
-    system_state:
+    system_state:   # reg 138
       name: ${name}_${indevolt_name}_system_state
-    fault:
+    battery_state:   # reg 6563
+      name: ${name}_${indevolt_name}_battery_state
+    bypass_mode:   # reg 7554
+      name: ${name}_${indevolt_name}_bypass_mode
+    fault:   # reg 140..141
       name: ${name}_${indevolt_name}_fault
+    grid_standard:   # reg 7240
+      name: ${name}_${indevolt_name}_grid_standard
+    ems_version:   # reg 70
+      name: ${name}_${indevolt_name}_ems_version
+    inverter_version:   # reg 72
+      name: ${name}_${indevolt_name}_inverter_version
+    mppt_version:   # reg 73
+      name: ${name}_${indevolt_name}_mppt_version
+    modbus_version:   # reg 7534
+      name: ${name}_${indevolt_name}_modbus_version
+    mb_sn:   # reg 6022..6029
+      name: ${name}_${indevolt_name}_mb_sn
+    mb_dcdc_state:   # reg 6588
+      name: ${name}_${indevolt_name}_mb_dcdc_state
+    mb_bms_version:   # reg 71
+      name: ${name}_${indevolt_name}_mb_bms_version
+    pack0_sn:   # reg 6134..6141
+      name: ${name}_${indevolt_name}_pack0_sn
+    pack0_dcdc_state:   # reg 6620
+      name: ${name}_${indevolt_name}_pack0_dcdc_state
+    pack0_bms_version:   # reg 93
+      name: ${name}_${indevolt_name}_pack0_bms_version
+    pack0_dcdc_version:   # reg 92
+      name: ${name}_${indevolt_name}_pack0_dcdc_version
+    pack1_sn:   # reg 6246..6253
+      name: ${name}_${indevolt_name}_pack1_sn
+    pack1_dcdc_state:   # reg 6652
+      name: ${name}_${indevolt_name}_pack1_dcdc_state
+    pack1_bms_version:   # reg 95
+      name: ${name}_${indevolt_name}_pack1_bms_version
+    pack1_dcdc_version:   # reg 94
+      name: ${name}_${indevolt_name}_pack1_dcdc_version
+    pack2_sn:   # reg 6358..6365
+      name: ${name}_${indevolt_name}_pack2_sn
+    pack2_dcdc_state:   # reg 6684
+      name: ${name}_${indevolt_name}_pack2_dcdc_state
+    pack2_bms_version:   # reg 97
+      name: ${name}_${indevolt_name}_pack2_bms_version
+    pack2_dcdc_version:   # reg 96
+      name: ${name}_${indevolt_name}_pack2_dcdc_version
+    pack3_sn:   # reg 6470..6477
+      name: ${name}_${indevolt_name}_pack3_sn
+    pack3_dcdc_state:   # reg 6716
+      name: ${name}_${indevolt_name}_pack3_dcdc_state
+    pack3_bms_version:   # reg 99
+      name: ${name}_${indevolt_name}_pack3_bms_version
+    pack3_dcdc_version:   # reg 98
+      name: ${name}_${indevolt_name}_pack3_dcdc_version
+    pack4_sn:   # reg 6745..6752
+      name: ${name}_${indevolt_name}_pack4_sn
+    pack4_dcdc_state:   # reg 6860
+      name: ${name}_${indevolt_name}_pack4_dcdc_state
+    pack4_bms_version:   # reg 10001
+      name: ${name}_${indevolt_name}_pack4_bms_version
+    pack4_dcdc_version:   # reg 10000
+      name: ${name}_${indevolt_name}_pack4_dcdc_version
 
-# Writes (uncomment after checking the readings):
-# select:
-#   - platform: indevolt_modbus
-#     indevolt_modbus_id: ${indevolt_id}
-#     system_mode:        # self-consumption / real-time control / user-defined
-#       name: ${name}_${indevolt_name}_system_mode
-# number:
-#   - platform: indevolt_modbus
-#     indevolt_modbus_id: ${indevolt_id}
-#     feed_in_power_limit:
-#       name: ${name}_${indevolt_name}_feed_in_power_limit
-#     backup_soc:
-#       name: ${name}_${indevolt_name}_backup_soc
-#     meter_power:        # push the measure of your own grid meter (see the README)
-#       id: ${indevolt_name}_meter_power
-#       name: ${name}_${indevolt_name}_meter_power
-# switch:
-#   - platform: indevolt_modbus
-#     indevolt_modbus_id: ${indevolt_id}
-#     meter_state:
-#       name: ${name}_${indevolt_name}_meter_state
+number:
+  - platform: indevolt_modbus
+    indevolt_modbus_id: ${indevolt_id}
+    meter_power:   # reg 1247..1248
+      name: ${name}_${indevolt_name}_meter_power
+    realtime_power:   # reg 1151
+      name: ${name}_${indevolt_name}_realtime_power
+    realtime_end_soc:   # reg 1152
+      name: ${name}_${indevolt_name}_realtime_end_soc
+    feed_in_power_limit:   # reg 1146
+      name: ${name}_${indevolt_name}_feed_in_power_limit
+    ac_max_discharge_power:   # reg 1147
+      name: ${name}_${indevolt_name}_ac_max_discharge_power
+    ac_charge_speed:   # reg 1138
+      name: ${name}_${indevolt_name}_ac_charge_speed
+    backup_soc:   # reg 1142
+      name: ${name}_${indevolt_name}_backup_soc
+    offgrid_backup_soc:   # reg 1154
+      name: ${name}_${indevolt_name}_offgrid_backup_soc
+    standby_timeout:   # reg 1140
+      name: ${name}_${indevolt_name}_standby_timeout
+    smart_socket_power:   # reg 7239
+      name: ${name}_${indevolt_name}_smart_socket_power
+    force_full_charge_interval:   # reg 7268
+      name: ${name}_${indevolt_name}_force_full_charge_interval
+    forced_ac_charge_power:   # reg 7270
+      name: ${name}_${indevolt_name}_forced_ac_charge_power
+
+select:
+  - platform: indevolt_modbus
+    indevolt_modbus_id: ${indevolt_id}
+    system_mode:   # reg 1144
+      name: ${name}_${indevolt_name}_system_mode
+    realtime_order:   # reg 1150
+      name: ${name}_${indevolt_name}_realtime_order
+    led_light:   # reg 7265
+      name: ${name}_${indevolt_name}_led_light
+
+switch:
+  - platform: indevolt_modbus
+    indevolt_modbus_id: ${indevolt_id}
+    meter_state:   # reg 1246
+      name: ${name}_${indevolt_name}_meter_state
+    grid_charging:   # reg 1143
+      name: ${name}_${indevolt_name}_grid_charging
+    bypass:   # reg 7266
+      name: ${name}_${indevolt_name}_bypass
+    key_load:   # reg 7267
+      name: ${name}_${indevolt_name}_key_load
+    counter_current_charge:   # reg 7272
+      name: ${name}_${indevolt_name}_counter_current_charge
+    smart_socket:   # reg 7238
+      name: ${name}_${indevolt_name}_smart_socket
+    full_charge_calibration:   # reg 7271
+      name: ${name}_${indevolt_name}_full_charge_calibration
