@@ -52,6 +52,10 @@ class PowerEstimator {
     float p_edge{0.0f};  // W
     bool p_fusion_valid{false};
     float p_fusion{0.0f};  // W, negative while SINSTS == 0
+    // Diagnostics
+    bool restarted{false};       // the accumulation was restarted by this frame (lost frames, glitch)
+    uint32_t period_ms{0};       // time since the previous frame
+    int64_t energy_step_wh{0};   // index change since the previous frame
   };
 
   PowerEstimator() { this->reset_(); }
@@ -100,9 +104,12 @@ class PowerEstimator {
     int64_t de = static_cast<int64_t>(energy_wh) - static_cast<int64_t>(this->prev_energy_);
     this->prev_ms_ = now_ms;
     this->prev_energy_ = energy_wh;
+    this->out_.period_ms = period;
+    this->out_.energy_step_wh = de;
 
     if (period == 0 || period > MAX_FRAME_PERIOD_MS || de < 0 || de > MAX_ENERGY_STEP_WH) {
       // Lost frames, meter reset or glitch: drop everything that depends on a continuous history
+      this->out_.restarted = true;
       this->d_vah_ = 0.0f;
       this->d_wh_ = 0.0f;
       this->have_inc_ = false;
@@ -245,9 +252,10 @@ class PowerEstimator {
       const float a = std::exp(-duration_ms / 1000.0f / this->fusion_tau_s_);
       this->slp_ = a * this->slp_ + (1.0f - a) * s;
     }
-    if (!this->out_.p_edge_valid)
-      return;
-    const float pe = std::max(this->out_.p_edge, this->fusion_min_w_);
+    // Level: the edge estimate when it is available, otherwise S x cos(phi) so that the output is
+    // never left on a stale value (e.g. the negative one) while the edge estimator is warming up.
+    const float level = this->out_.p_edge_valid ? this->out_.p_edge : this->out_.p_cosphi;
+    const float pe = std::max(level, this->fusion_min_w_);
     // S/P ratio observed on the slow level, bounded: the fast variation of S is scaled by it
     const float g = std::min(std::max(this->slp_ / pe, 1.0f), this->fusion_max_gain_);
     this->out_.p_fusion_valid = true;

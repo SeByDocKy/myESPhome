@@ -259,8 +259,8 @@ cos φ), the fast variations come from the apparent power:
 On a consumer Linky the apparent power drops to 0 when the installation injects and the consumption index stops.
 Whenever `SINSTS` is 0 the sensor reports `−fusion_injection_power` (the magnitude of the injection is not
 measurable), which gives a regulator the sign it needs to push back from the injection side. The filter restarts
-when the apparent power comes back. No value is published until the edge estimator has a first interval, except
-the negative value while injecting.
+when the apparent power comes back. Until the edge estimator has its first interval (about two Wh increments), the level is taken
+from `active_power_cosphi`, so the sensor never keeps a stale value.
 
 This relies on the meter reporting `SINSTS = 0` while injecting. It holds in the simulation; verify it on your
 own Linky before relying on it.
@@ -273,7 +273,7 @@ own Linky before relying on it.
 * Single power value: three-phase meters are handled through the total (`SINSTS`/`PAPP`), not per phase.
 * The cos φ estimate needs some time to converge after boot (the first samples are discarded and the window
   starts at `default_cosphi`). Expect a few minutes with a loaded line.
-* Frames with a missing apparent power or energy tag, or a gap of more than 10 s, restart the accumulation.
+* Frames with a missing apparent power or energy tag, or a gap of more than 10 s, restart the accumulation (logged as a warning, `Estimators restarted`). Set the logger to `VERBOSE` for one line per frame (S, index, frame period, index step).
 * Reading every frame keeps the hub busy: do not use `update_interval` to reduce the load when estimation is enabled.
 
 ## Validation

@@ -301,6 +301,11 @@ void TeleInfo::run_estimator_(uint32_t frame_end_ms) {
   this->estimator_.set_subscribed_power(this->subscribed_power_override_ > 0 ? this->subscribed_power_override_
                                                                            : this->subscribed_from_tic_);
   const auto &o = this->estimator_.on_frame(frame_end_ms, this->apparent_va_, this->energy_sum_wh_);
+  if (o.restarted)
+    ESP_LOGW(TAG, "Estimators restarted: frame period %" PRIu32 " ms, index step %" PRId64 " Wh", o.period_ms,
+             o.energy_step_wh);
+  ESP_LOGV(TAG, "S=%" PRIu32 " VA, index=%" PRIu64 " Wh, period=%" PRIu32 " ms, dE=%" PRId64 " Wh", this->apparent_va_,
+           this->energy_sum_wh_, o.period_ms, o.energy_step_wh);
   if (o.cosphi_valid)
     this->publish_virtual_(VTAG_COSPHI, o.cosphi, "%.3f");
   if (o.p_cosphi_valid)
