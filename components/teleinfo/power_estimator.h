@@ -43,6 +43,9 @@ class PowerEstimator {
   static constexpr uint32_t MAX_FRAME_PERIOD_MS = 60000;
   // Periods up to this value are regular frames and feed the period average
   static constexpr uint32_t NORMAL_FRAME_PERIOD_MS = 3000;
+  // Edge estimator: minimum time span of the energy window and number of edges remembered
+  static constexpr uint32_t EDGE_MIN_WINDOW_MS = 20000;
+  static constexpr uint8_t EDGE_EVENTS = 64;
   // More than this many Wh in one frame is not physical for a residential meter
   static constexpr int64_t MAX_ENERGY_STEP_WH = 1000;
 
@@ -116,6 +119,8 @@ class PowerEstimator {
       this->d_vah_ = 0.0f;
       this->d_wh_ = 0.0f;
       this->have_inc_ = false;
+      this->n_ev_ = 0;
+      this->ev_head_ = 0;
       this->last_dt_ms_ = 0;
       this->n_period_ = 0;
       this->period_idx_ = 0;
@@ -138,7 +143,7 @@ class PowerEstimator {
     }
 
     this->update_cosphi_(duration_ms, apparent_va, static_cast<uint32_t>(de));
-    this->update_edge_(now_ms, static_cast<uint32_t>(de));
+    this->update_edge_(now_ms, energy_wh, static_cast<uint32_t>(de));
 
     this->out_.cosphi_valid = true;
     this->out_.cosphi = this->cosphi_;
@@ -148,7 +153,9 @@ class PowerEstimator {
       uint32_t since = now_ms - this->t_inc_ms_;
       uint32_t dt = std::max(this->last_dt_ms_, since);
       this->out_.p_edge_valid = true;
-      this->out_.p_edge = 3600000.0f * static_cast<float>(this->last_k_) / static_cast<float>(dt);
+      float pe = 3600000.0f * static_cast<float>(this->last_k_) / static_cast<float>(dt);
+      // Active power can never exceed the apparent power: removes the residual quantisation noise
+      this->out_.p_edge = std::min(pe, static_cast<float>(apparent_va));
     }
     this->update_fusion_(duration_ms, apparent_va);
     return this->out_;
@@ -160,6 +167,8 @@ class PowerEstimator {
   void reset_() {
     this->have_prev_ = false;
     this->have_inc_ = false;
+    this->n_ev_ = 0;
+    this->ev_head_ = 0;
     this->last_dt_ms_ = 0;
     this->n_period_ = 0;
     this->period_idx_ = 0;
@@ -271,13 +280,29 @@ class PowerEstimator {
   }
 
   // ---- edge estimator ------------------------------------------------------------------
-  void update_edge_(uint32_t now_ms, uint32_t de_wh) {
+  // Energy is measured between two "edges" (frames where the Wh index moved). The window is
+  // stretched back over several edges until it spans EDGE_MIN_WINDOW_MS: at high power the
+  // index jumps by 2-3 Wh per frame and a single step would give a very noisy ratio.
+  void update_edge_(uint32_t now_ms, uint64_t energy_wh, uint32_t de_wh) {
     if (de_wh == 0)
       return;
-    if (this->have_inc_) {
-      this->last_dt_ms_ = now_ms - this->t_inc_ms_;
-      this->last_k_ = de_wh;
+    // reference edge: the most recent one at least EDGE_MIN_WINDOW_MS old, else the oldest known
+    if (this->n_ev_ > 0) {
+      int ref = -1;
+      for (uint8_t i = 0; i < this->n_ev_; i++) {
+        uint8_t idx = (this->ev_head_ + EDGE_EVENTS - 1 - i) % EDGE_EVENTS;  // newest first
+        ref = idx;
+        if (now_ms - this->ev_t_[idx] >= EDGE_MIN_WINDOW_MS)
+          break;
+      }
+      this->last_dt_ms_ = now_ms - this->ev_t_[ref];
+      this->last_k_ = static_cast<uint32_t>(energy_wh - this->ev_e_[ref]);
     }
+    this->ev_t_[this->ev_head_] = now_ms;
+    this->ev_e_[this->ev_head_] = energy_wh;
+    this->ev_head_ = (this->ev_head_ + 1) % EDGE_EVENTS;
+    if (this->n_ev_ < EDGE_EVENTS)
+      this->n_ev_++;
     this->t_inc_ms_ = now_ms;
     this->have_inc_ = true;
   }
@@ -308,6 +333,10 @@ class PowerEstimator {
   // edge state
   bool have_inc_{false};
   uint32_t t_inc_ms_{0};
+  uint32_t ev_t_[EDGE_EVENTS]{};
+  uint64_t ev_e_[EDGE_EVENTS]{};
+  uint8_t ev_head_{0};
+  uint8_t n_ev_{0};
   uint32_t last_dt_ms_{0};
   uint32_t last_k_{0};
 

@@ -86,12 +86,8 @@ Require the `power_estimation:` block of the hub. Published at every frame (abou
 |---|---|---|
 | `cosphi` | – | Estimated cos φ (0–1) |
 | `active_power_cosphi` | W | Estimated active power, P = S × cos φ |
-| `active_power_edge` | W | Estimated active power from the Wh index edges, P = 3600 / Δt |
+| `active_power_edge` | W | Estimated active power from the Wh index edges (energy over a window of at least 20 s), capped at `SINSTS` |
 | `active_power_fusion` | W | Signed estimated active power: edge level + fast variations of S; `-fusion_injection_power` while `SINSTS` is 0 |
-| `frame_period` | s | Diagnostic: time between the last two TIC frames (about 1 s on a healthy link) |
-| `crc_errors` | | Diagnostic: number of TIC groups rejected because of a bad checksum since boot |
-| `lost_frames` | | Diagnostic: number of truncated frames (end of frame lost, buffer overflow) since boot |
-| `estimator_restarts` | | Diagnostic: number of times the estimators had to restart (gap longer than 60 s, index going backwards) |
 
 #### Standard mode
 
@@ -244,21 +240,17 @@ the result low above ~1 kW.
 
 ### Edge estimator (`active_power_edge`)
 
-Each time the Wh index increments, the elapsed time since the previous increment gives the mean active power
-over that interval. Between two increments the value can only decrease (it uses the time elapsed so far when it
-is longer than the last interval). It does not use the apparent power at all.
+The Wh index is only refreshed once per frame (about every 2 s on a real Linky in standard mode). Every frame where
+the index moved is an "edge". The mean active power is the energy between two edges divided by the time between
+them: `P = 3600 × ΔWh / Δt`. The window is stretched back over several edges until it spans at least 20 s, so that
+at high power, where the index jumps by 2–3 Wh per frame, the ratio is not dominated by the 1 Wh quantisation
+(a single step would alternate between about 3.6 kW and 5.4 kW for a steady 4.5 kW load). At low power the window
+is simply the interval between two consecutive increments. Between two increments the value can only decrease
+(it uses the time elapsed so far when that is longer than the last window). The result is capped at the apparent
+power, since the active power can never exceed it.
 
-Its resolution is limited by the 1 Wh quantisation and by the 1 s frame period: it is accurate at low power
-(a 300 W load increments every 12 s) and noisy at high power (at 1.5 kW an increment comes every 2–3 frames).
-It is best used as a cross-check, or when the load is small, for instance around zero-injection set points.
-
-### Link quality diagnostics
-
-When `power_estimation:` is enabled the four diagnostic sensors above are published for every received frame.
-They tell you quickly whether a flat estimator curve comes from the estimator or from the link: a `frame_period`
-well above 1 s, or fast growing `crc_errors` / `lost_frames`, means the UART data does not reach the hub intact.
-On a busy ESP32 enlarge the receive buffer (`rx_buffer_size: 2048` in the `uart:` block). Isolated lost frames are
-bridged by the estimators; only a gap longer than 60 s restarts them.
+It does not use the apparent power otherwise, so it needs no assumption on the load. It lags by up to about 20 s
+on a step, which is why the fusion estimator adds the fast variations of `SINSTS` on top of it.
 
 ### Fusion estimator (`active_power_fusion`)
 
@@ -290,16 +282,19 @@ own Linky before relying on it.
 
 ## Validation
 
-`tests/test_power_estimator.cpp` (at the root of the package) compiles on any host with `g++` and runs the
+`tests/teleinfo/test_power_estimator.cpp` (in the repository) compiles on any host with `g++` and runs the
 estimator against a synthetic Linky (integer VA and Wh index, ±12 ms frame jitter). Mean absolute error on
 the active power, in W, after settling:
 
 | Scenario | S taken as P | Fixed cos φ 0.85 | `active_power_cosphi` | `active_power_edge` |
 |---|---|---|---|---|
-| 1500 W, cos φ 0.90 | 166.7 | 83.3 | 6.9 | 299.2 |
+| 1500 W, cos φ 0.90 | 166.7 | 83.3 | 6.9 | 36.7 |
 | 300 W, cos φ 0.70 | 128.6 | 64.3 | 0.2 | 0.7 |
-| 2 kW heater cycling over a 250 W cos φ 0.6 background | 92.2 | 215.5 | 11.1 | 479.9 |
-| Mixed household | 25.6 | 36.2 | 11.5 | 33.1 |
+| 2 kW heater cycling over a 250 W cos φ 0.6 background | 92.2 | 215.5 | 11.1 | 37.9 |
+| Mixed household | 25.6 | 36.2 | 11.5 | 7.7 |
+| 4 kW, cos φ 0.99, one frame every 2 s | 40.4 | 565.7 | 29.4 | 50.5 |
+| 5.2 kW, cos φ 0.95, one frame every 2 s | 273.7 | 547.4 | 31.7 | 47.8 |
+| 600 W, cos φ 0.80, one frame every 2 s | 150.0 | 37.5 | 0.5 | 1.0 |
 | Standby 30 W, cos φ 0.5 | 30.0 | 21.0 | 0.0 | 0.0 |
 
 Signed scenario (zero-injection: a load of about 300 W, a reactive part, and an inverter following it with a slow
@@ -308,9 +303,9 @@ true net power, in W, and share of frames where the sign of `active_power_fusion
 
 | Scenario | `active_power_cosphi` (W) | `active_power_edge` (W) | `active_power_fusion` (W) | Fusion sign correct (%) |
 |---|---|---|---|---|
-| Load noise 5 W | 74.5 | 87.8 | 34.9 | 99.6 |
-| Load noise 40 W | 82.7 | 96.6 | 41.6 | 98.3 |
-| Load noise 40 W + 1 kW hob cycling every 5 s | 280.8 | 508.6 | 385.7 | 99.0 |
+| Load noise 5 W | 70.3 | 67.8 | 42.3 | 99.7 |
+| Load noise 40 W | 76.2 | 68.0 | 38.4 | 97.5 |
+| Load noise 40 W + 1 kW hob cycling every 5 s | 263.0 | 375.0 | 379.6 | 99.5 |
 
 With a fast, large load cycling (last row) the fusion is worse than the cos φ estimator: its gain is a bounded
 guess of the S/P ratio. These are simulated loads with a constant cos φ per load; real appliances are noisier. The component was also

@@ -15,6 +15,9 @@ struct Stats { double sae{0}, sse{0}; int n{0}; void add(double e) { sae += std:
 static uint32_t rng_state = 12345;
 static double rnd() { rng_state = rng_state * 1664525u + 1013904223u; return (rng_state >> 8) / 16777216.0; }
 
+static int g_frame_s = 1;       // one frame every g_frame_s seconds (the real Linky sends one every ~2 s)
+static double g_max_edge = -1;  // when >= 0 also check the edge MAE
+
 // Returns number of failed checks
 static int run(const char *name, int seconds, std::function<Load(int)> profile, uint32_t subscribed, double settle_s,
                double max_mae_cos, bool check, double p_keep = 1.0) {
@@ -31,6 +34,7 @@ static int run(const char *name, int seconds, std::function<Load(int)> profile, 
     Load l = profile(t);
     energy_wh += l.p * period / 3.6e6;
     double S = l.p / l.cos;
+    if (t % g_frame_s) continue;
     if (p_keep < 1.0 && rnd() > p_keep) continue;  // frame lost on the UART
     // Linky: apparent power is an integer, active energy index is an integer (floor)
     auto o = est.on_frame(now, (uint32_t)std::lround(S), (uint64_t)std::floor(energy_wh));
@@ -43,6 +47,7 @@ static int run(const char *name, int seconds, std::function<Load(int)> profile, 
   }
   printf("%-34s  MAE[W]  S-as-P:%7.1f  fixed0.85:%7.1f  cosphi-est:%7.1f  edge:%7.1f   (final cos=%.3f)\n", name, s_s.mae(),
          s_fix.mae(), s_cos.mae(), s_edge.mae(), cos_final);
+  if (g_max_edge >= 0 && s_edge.mae() > g_max_edge) { printf("  FAIL: edge MAE %.1f > %.1f\n", s_edge.mae(), g_max_edge); return 1; }
   if (check && s_cos.mae() > max_mae_cos) { printf("  FAIL: cosphi-est MAE %.1f > %.1f\n", s_cos.mae(), max_mae_cos); return 1; }
   return 0;
 }
@@ -115,6 +120,14 @@ int main() {
     if (t > 3000 && t < 3600) { p += 1800; q += 1800 * std::tan(std::acos(0.98)); }
     double S = std::sqrt(p * p + q * q); return Load{p, p / S}; }, 6000, 900, 90, true, 0.30);
   fails += run("1500W cos0.90, 15% frames kept", 3600, [](int) { return Load{1500, 0.90}; }, 6000, 600, 35, true, 0.15);
+  // 5c. Real Linky rhythm: one frame every 2 s. At high power the index jumps by 2-3 Wh per frame
+  g_frame_s = 2;
+  g_max_edge = 250;
+  fails += run("2 s frames, 4000W cos0.99", 1800, [](int) { return Load{4000, 0.99}; }, 6000, 300, 60, true);
+  fails += run("2 s frames, 5200W cos0.95", 1800, [](int) { return Load{5200, 0.95}; }, 9000, 300, 80, true);
+  g_max_edge = 40;
+  fails += run("2 s frames, 600W cos0.80", 3600, [](int) { return Load{600, 0.80}; }, 6000, 600, 40, true);
+  g_max_edge = -1; g_frame_s = 1;
   // 6. Lost frames recovery (gap) -> must not crash / produce NaN
   {
     PowerEstimator est; est.configure(0.85f, 12); uint32_t now = 0; double e = 1000;
