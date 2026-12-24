@@ -1,0 +1,5 @@
+# The capture runs with the other core stalled: keep it out of flash.
+[mapping:lte_radio]
+archive: liblte_radio.a
+entries:
+    radio (noflash)

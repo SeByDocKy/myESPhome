@@ -1,0 +1,192 @@
+# Test configuration for the lte_scanner component (receive-only LTE cell scanner)
+# Board: ESP32-S31-Function-CoreBoard-1
+
+substitutions:
+  name: lte-scanner
+
+esphome:
+  name: ${name}
+  friendly_name: LTE Scanner
+  on_boot:
+    # No cable at boot: on_disconnect never fires, so start the Wi-Fi fallback here
+    priority: -100
+    then:
+      - delay: 30s
+      - if:
+          condition:
+            not:
+              ethernet.connected:
+          then:
+            - lte_scanner.suspend:
+            - wifi.enable:
+
+esp32:
+  variant: esp32s31
+  flash_size: 16MB
+  cpu_frequency: 320MHz   # decoding is all arithmetic
+  framework:
+    type: esp-idf
+
+external_components:
+  - source:
+      type: local
+      path: ..   # components/ directory; later: github://SeByDocKy/myESPhome
+    components: [lte_scanner]
+
+logger:
+  level: DEBUG
+  hardware_uart: UART0   # the USB-to-UART port of the board
+
+api:
+
+ota:
+  - platform: esphome
+    on_begin:
+      - lte_scanner.suspend:   # no captures while the flash is written
+    on_error:
+      - lte_scanner.resume:
+
+# The decoder needs memory, and only the lower half of the SRAM is left to the application
+psram:
+  speed: 200MHz
+
+# Interfaces by decreasing priority: the default route follows the first one connected
+network:
+  priority:
+    - ethernet
+    - wifi
+
+ethernet:
+  type: YT8531          # on-board gigabit PHY (RGMII)
+  mdc_pin: GPIO5
+  mdio_pin: GPIO6
+  power_pin: GPIO7      # PHY reset
+  on_connect:
+    - wifi.disable:
+    - lte_scanner.resume:    # the radio is free for the scanner again
+  on_disconnect:
+    - lte_scanner.suspend:   # release the radio before Wi-Fi takes it
+    - wifi.enable:
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  enable_on_boot: false   # fallback only: scanning pauses while Wi-Fi is in use
+
+lte_scanner:
+  id: lte
+  scan_interval: 60s       # pause between two passes over the carriers
+  retry_interval: 30min    # try again the cells that could not be read
+  carriers:
+    - id: sfr
+      frequency: 2627.5MHz
+      bandwidth: 15MHz
+    - id: bouygues
+      frequency: 2662.5MHz
+      bandwidth: 15MHz
+    - id: orange
+      frequency: 2645MHz
+      bandwidth: 20MHz
+    - id: free_mobile
+      frequency: 2680MHz
+      bandwidth: 20MHz
+
+text_sensor:
+  - platform: lte_scanner
+    lte_scanner_id: lte
+    carrier_id: sfr
+    operator:
+      name: ${name}_sfr_operator          # "208-10"
+    cell_identity:
+      name: ${name}_sfr_cell_identity     # text: 28 bits do not fit in a float
+  - platform: lte_scanner
+    lte_scanner_id: lte
+    carrier_id: bouygues
+    operator:
+      name: ${name}_bouygues_operator
+    cell_identity:
+      name: ${name}_bouygues_cell_identity
+  - platform: lte_scanner
+    lte_scanner_id: lte
+    carrier_id: orange
+    operator:
+      name: ${name}_orange_operator
+    cell_identity:
+      name: ${name}_orange_cell_identity
+  - platform: lte_scanner
+    lte_scanner_id: lte
+    carrier_id: free_mobile
+    operator:
+      name: ${name}_free_operator
+    cell_identity:
+      name: ${name}_free_cell_identity
+  - platform: lte_scanner
+    lte_scanner_id: lte
+    cells:
+      name: ${name}_cells                 # summary of every cell read
+
+sensor:
+  - platform: lte_scanner
+    lte_scanner_id: lte
+    carrier_id: sfr
+    tracking_area_code:
+      name: ${name}_sfr_tac
+    enb_id:
+      name: ${name}_sfr_enb_id
+    sector_id:
+      name: ${name}_sfr_sector_id
+    pci:
+      name: ${name}_sfr_pci
+    detection_score:
+      name: ${name}_sfr_detection_score
+  - platform: lte_scanner
+    lte_scanner_id: lte
+    carrier_id: bouygues
+    tracking_area_code:
+      name: ${name}_bouygues_tac
+    enb_id:
+      name: ${name}_bouygues_enb_id
+    sector_id:
+      name: ${name}_bouygues_sector_id
+    pci:
+      name: ${name}_bouygues_pci
+    detection_score:
+      name: ${name}_bouygues_detection_score
+  - platform: lte_scanner
+    lte_scanner_id: lte
+    carrier_id: orange
+    tracking_area_code:
+      name: ${name}_orange_tac
+    enb_id:
+      name: ${name}_orange_enb_id
+    sector_id:
+      name: ${name}_orange_sector_id
+    pci:
+      name: ${name}_orange_pci
+    detection_score:
+      name: ${name}_orange_detection_score
+  - platform: lte_scanner
+    lte_scanner_id: lte
+    carrier_id: free_mobile
+    tracking_area_code:
+      name: ${name}_free_tac
+    enb_id:
+      name: ${name}_free_enb_id
+    sector_id:
+      name: ${name}_free_sector_id
+    pci:
+      name: ${name}_free_pci
+    detection_score:
+      name: ${name}_free_detection_score
+
+switch:
+  - platform: lte_scanner
+    lte_scanner_id: lte
+    scanning:
+      name: ${name}_scanning
+
+button:
+  - platform: lte_scanner
+    lte_scanner_id: lte
+    rescan:
+      name: ${name}_rescan                # forget what was read and start over

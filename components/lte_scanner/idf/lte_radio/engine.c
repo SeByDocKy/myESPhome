@@ -1,0 +1,316 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* The scan loop of the S31 LTE scanner, as a background task (receive only). */
+#include <math.h>
+#include <stdarg.h>
+#include <stdatomic.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
+#include "esp_heap_caps.h"
+#include "lte_log.h"
+#include "esp_timer.h"
+
+#include "lte_radio.h"
+#include "s31_radio.h"
+#include "scan_dsp.h"
+#include "sib.h"
+
+
+static struct lte_carrier_config carriers[LTE_MAX_CARRIERS];
+static int n_carriers;
+static uint32_t scan_interval_ms, retry_interval_ms;
+static QueueHandle_t results;
+static SemaphoreHandle_t released;
+static atomic_bool enabled = true, suspended, rescan_asked;
+
+#define BURSTS 40
+
+static lte_log_fn log_sink;
+
+void lte_log(int level, const char *fmt, ...)
+{
+    if (!log_sink) return;
+    char line[160];
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(line, sizeof(line), fmt, args);
+    va_end(args);
+    log_sink(level, line);
+}
+
+void lte_engine_set_log(lte_log_fn sink) { log_sink = sink; }
+
+long scan_now_us(void) { return (long)esp_timer_get_time(); }
+
+/* The caller wants the radio, or the scan stopped: leave what is being done. */
+static bool halt(void) { return atomic_load(&suspended) || !atomic_load(&enabled) || atomic_load(&rescan_asked); }
+
+/* Is the whole chain sound on this chip? One synthetic cell, PCI 123. */
+static void selftest(void)
+{
+    uint32_t *w = s31_radio_buffer(); /* the capture buffer is free before the first capture */
+    static struct scan_table t;
+    uint32_t seed = 1;
+    /* The synthesiser runs at 16 MS/s: interpolate to 20, shift to +1.5 MHz, mirror like the S31. */
+    cs_synth_words(w, SCAN_RAW_MAX, 8000, 123, 0, 4000.0f, 200.0f, 20.0f, &seed); /* I high */
+    for (int k = SCAN_RAW_MAX - 1; k >= 0; k--) { /* in place, from the end: sources are below k */
+        const int a = k * 4 / 5;
+        const float f = (k * 4 % 5) / 5.0f;
+        const uint32_t v = w[a], v1 = w[a + 1];
+        const float i = (1 - f) * ((int32_t)(v << 12) >> 22) + f * ((int32_t)(v1 << 12) >> 22);
+        const float q = (1 - f) * ((int32_t)(v << 22) >> 22) + f * ((int32_t)(v1 << 22) >> 22);
+        const float ph = 6.28318530718f * 1500000.0f / 20.0e6f * (k % 40);
+        const int ri = (int)lroundf(i * cosf(ph) - q * sinf(ph)), rq = (int)lroundf(i * sinf(ph) + q * cosf(ph));
+        w[k] = ((uint32_t)(-rq & 0x3ff) << 10) | (uint32_t)(ri & 0x3ff);
+    }
+    const int64_t t0 = esp_timer_get_time();
+    scan_dsp_burst(w, SCAN_RAW_MAX, 1500000.0f, &t);
+    lte_log(LTE_LOG_INFO, "selftest: %s (%d ms)", t.n == 1 && t.cell[0].pci == 123 ? "OK" : "FAILED",
+             (int)((esp_timer_get_time() - t0) / 1000));
+}
+
+#define SEARCH_STEP_US 625   /* 0.83 ms captures stepped through the 5 ms PSS period */
+#define LOCK_MIN_PSS 0.35f   /* PSS worth aiming at */
+#define LOCK_PSS_AT_US 400   /* where the PSS should land in a locked capture */
+
+/* Wait for the next instant equal to phase_us modulo the PSS period. */
+static void wait_phase(int phase_us)
+{
+    int64_t at = (esp_timer_get_time() / 5000) * 5000 + phase_us;
+    while (at < esp_timer_get_time() + 50) at += 5000;
+    while (esp_timer_get_time() < at) {}
+}
+
+/* BURSTS captures into t: stepped through the period (lock_us < 0) or all at the same instant of it.
+ * best_us[r]: the instant (mod 5000) of root r's strongest PSS. Returns the captures done. */
+static int collect(int lock_us, float offset, struct scan_table *t, int best_us[3], float *power)
+{
+    int ok = 0;
+    for (int k = 0; k < BURSTS && !halt(); k++) {
+        wait_phase(lock_us < 0 ? (k * SEARCH_STEP_US) % 5000 : lock_us);
+        const int64_t called = esp_timer_get_time();
+        unsigned us;
+        const uint32_t *w = s31_radio_capture(20, &us);
+        if (!w) continue;
+        ok++;
+        float p = 0;
+        for (int m = 0; m < SCAN_RAW_MAX; m++) {
+            const float i = (float)((int32_t)(w[m] << 22) >> 22), q = (float)((int32_t)(w[m] << 12) >> 22);
+            p += i * i + q * q;
+        }
+        *power += p / SCAN_RAW_MAX;
+        const float before[3] = {t->pss_metric[0], t->pss_metric[1], t->pss_metric[2]};
+        scan_dsp_burst(w, SCAN_RAW_MAX, offset, t);
+        for (int r = 0; r < 3; r++)
+            if (t->pss_metric[r] > before[r]) best_us[r] = (int)((called + t->pss_us[r]) % 5000);
+        vTaskDelay(1);
+    }
+    return ok;
+}
+
+#define CANDIDATES 4
+
+struct candidate { int pci, root; float score; };
+
+static void add_candidate(struct candidate *c, int *n, int pci, int root, float score)
+{
+    int at = *n;
+    while (at && c[at - 1].score < score) at--;
+    if (at == CANDIDATES) return;
+    if (*n < CANDIDATES) (*n)++;
+    for (int k = *n - 1; k > at; k--) c[k] = c[k - 1];
+    c[at] = (struct candidate){pci, root, score};
+}
+
+#define DECODE_MIB_S 30 /* give up on a cell without its MIB after this long */
+#define DECODE_ALL_S 90 /* and without its SIB1 after this long */
+
+/* Read a cell's MIB and SIB1: who runs it, where it is. */
+static bool decode(int pci, int nrb, int pss_phase)
+{
+    if (sib_begin(pci, nrb, s31_radio_scratch()) != 0) {
+        lte_log(LTE_LOG_ERROR, "decoder: out of memory (%u bytes free, largest block %u)",
+                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_8BIT),
+                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+        return false;
+    }
+    lte_log(LTE_LOG_INFO, "reading PCI %d...", pci);
+    const int64_t t0 = esp_timer_get_time();
+    bool done = false;
+    int64_t worst = 0;
+    while (!done && !halt()) {
+        const int seconds = (int)((esp_timer_get_time() - t0) / 1000000);
+        if (seconds >= (sib_get()->ports ? DECODE_ALL_S : DECODE_MIB_S)) break;
+        vTaskDelay(1); /* a burst can take a second to process: let the idle task in */
+        int offset;
+        const int64_t at = sib_next(esp_timer_get_time(), pss_phase, &offset);
+        while (esp_timer_get_time() < at) {}
+        const int64_t called = esp_timer_get_time();
+        unsigned us;
+        const uint32_t *w = s31_radio_capture(20, &us);
+        if (!w) continue;
+        const int64_t before = esp_timer_get_time();
+        const enum sib_event ev = sib_feed(w, SCAN_RAW_MAX, offset, called);
+        const int64_t spent = esp_timer_get_time() - before;
+        if (spent > worst) worst = spent;
+        if (ev == SIB_GOT_MIB)
+            lte_log(LTE_LOG_DEBUG, "MIB: %d resource blocks, %d antenna ports", sib_get()->nrb, sib_get()->ports);
+        done = ev == SIB_GOT_SIB1;
+    }
+    const struct sib_info *s = sib_get();
+    if (!done)
+        lte_log(LTE_LOG_INFO, "gave up on PCI %d: %d captures, %d SIB1 occasions, MIB %s", pci, s->captures, s->sib_captures,
+                 s->ports ? "read" : "not read");
+    lte_log(LTE_LOG_DEBUG, "longest burst processing %d ms", (int)(worst / 1000));
+    scan_dsp_init(s31_radio_scratch()); /* the decoder borrowed the scan's work memory */
+    return done;
+}
+
+static uint8_t tries[LTE_MAX_CARRIERS][504]; /* 2: not to be read again */
+static bool read_ok[LTE_MAX_CARRIERS][504];
+
+static void scan_carrier(int c)
+{
+    static struct scan_table search, locked;
+    /* The LO 1.5 MHz under a 15 MHz carrier keeps the DC spike away. 20 MHz would not fit that way: there the
+     * LO sits on the carrier, whose middle subcarrier LTE leaves empty. */
+    const unsigned lo = (carriers[c].khz - (carriers[c].nrb == 100 ? 0 : 1500)) / 1000;
+    const float offset = (float)(int)(carriers[c].khz - lo * 1000) * 1000.0f;
+    int best_us[3] = {0};
+    float power = 0;
+    struct candidate cand[CANDIDATES];
+    int candidates = 0;
+    s31_radio_tune(lo);
+    memset(&search, 0, sizeof(search));
+    const int ok = collect(-1, offset, &search, best_us, &power);
+    if (halt()) return;
+    lte_log(LTE_LOG_DEBUG, "%s %u kHz: %d/%d captures, %.1f dBFS, PSS %.2f %.2f %.2f", carriers[c].name,
+             (unsigned)carriers[c].khz, ok, BURSTS,
+             ok ? 10.0f * log10f(power / ok / 262144.0f + 1e-12f) : 0.0f, search.pss_metric[0], search.pss_metric[1],
+             search.pss_metric[2]);
+    for (int r = 0; r < 3 && !halt(); r++) {
+        if (search.pss_metric[r] < LOCK_MIN_PSS) continue;
+        int locked_us[3] = {best_us[0], best_us[1], best_us[2]};
+        float unused_power = 0;
+        memset(&locked, 0, sizeof(locked));
+        collect((best_us[r] - LOCK_PSS_AT_US + 5000) % 5000, offset, &locked, locked_us, &unused_power);
+        best_us[r] = locked_us[r];
+        struct scan_combined found[3];
+        const int n = scan_combined_cells(&locked, r, found, 3);
+        for (int k = 0; k < n; k++) {
+            lte_log(LTE_LOG_DEBUG, "%s: PCI %d, SSS %.3f (floor %.3f)", carriers[c].name, found[k].pci, found[k].score,
+                     found[k].floor);
+            add_candidate(cand, &candidates, found[k].pci, r, found[k].score);
+        }
+    }
+    /* One cell per pass, strongest first, until each has been read. */
+    for (int k = 0; k < candidates && !halt(); k++) {
+        const int pci = cand[k].pci;
+        if (read_ok[c][pci] || tries[c][pci] >= 2) continue;
+        if (decode(pci, carriers[c].nrb, best_us[cand[k].root])) {
+            const struct sib_info *s = sib_get();
+            struct lte_result out = {.carrier = (uint8_t)c, .pci = (uint16_t)pci, .tac = (uint16_t)s->tac,
+                                     .cell_id = s->cell_id, .score = cand[k].score};
+            memcpy(out.mcc, s->mcc[0], 4);
+            memcpy(out.mnc, s->mnc[0], 4);
+            read_ok[c][pci] = true;
+            lte_log(LTE_LOG_INFO, "%s PCI %d: %s-%s TAC %u cell %u", carriers[c].name, pci, out.mcc, out.mnc,
+                     (unsigned)out.tac, (unsigned)out.cell_id);
+            xQueueSend(results, &out, 0);
+        } else if (!halt()) {
+            tries[c][pci]++;
+        }
+        break;
+    }
+}
+
+/* Sleep while there is nothing to do, watching for requests. */
+static void idle(uint32_t ms)
+{
+    const int64_t until = esp_timer_get_time() + (int64_t)ms * 1000;
+    while (esp_timer_get_time() < until && !halt()) vTaskDelay(pdMS_TO_TICKS(100));
+}
+
+static void task(void *arg)
+{
+    (void)arg;
+    bool tested = false;
+    int64_t forgiven = esp_timer_get_time();
+    int c = 0;
+    vTaskDelay(pdMS_TO_TICKS(5000)); /* let the network come up first */
+    for (;;) {
+        if (atomic_load(&suspended)) {
+            s31_radio_close();
+            xSemaphoreGive(released);
+            while (atomic_load(&suspended)) vTaskDelay(pdMS_TO_TICKS(100));
+            continue;
+        }
+        if (atomic_exchange(&rescan_asked, false)) {
+            memset(tries, 0, sizeof(tries));
+            memset(read_ok, 0, sizeof(read_ok));
+            c = 0;
+        }
+        if (!atomic_load(&enabled)) {
+            vTaskDelay(pdMS_TO_TICKS(100));
+            continue;
+        }
+        if (!s31_radio_open()) {
+            lte_log(LTE_LOG_ERROR, "radio not available");
+            idle(10000);
+            continue;
+        }
+        if (!tested) {
+            if (scan_dsp_init(s31_radio_scratch()) != 0) {
+                lte_log(LTE_LOG_ERROR, "scan: out of memory");
+                idle(10000);
+                continue;
+            }
+            selftest();
+            tested = true;
+        }
+        if (esp_timer_get_time() - forgiven >= (int64_t)retry_interval_ms * 1000) {
+            memset(tries, 0, sizeof(tries));
+            forgiven = esp_timer_get_time();
+        }
+        scan_carrier(c);
+        if (halt()) continue;
+        if (++c >= n_carriers) {
+            c = 0;
+            idle(scan_interval_ms);
+        }
+    }
+}
+
+bool lte_engine_start(const struct lte_carrier_config *cfg, int n, uint32_t scan_ms, uint32_t retry_ms)
+{
+    if (results || n < 1 || n > LTE_MAX_CARRIERS) return false;
+    memcpy(carriers, cfg, n * sizeof(*cfg));
+    n_carriers = n, scan_interval_ms = scan_ms, retry_interval_ms = retry_ms;
+    results = xQueueCreate(16, sizeof(struct lte_result));
+    released = xSemaphoreCreateBinary();
+    if (!results || !released) return false;
+    return xTaskCreatePinnedToCore(task, "lte_scan", 16384, NULL, 1, NULL, 0) == pdPASS;
+}
+
+bool lte_engine_poll(struct lte_result *out) { return results && xQueueReceive(results, out, 0) == pdTRUE; }
+
+void lte_engine_set_enabled(bool on) { atomic_store(&enabled, on); }
+
+bool lte_engine_suspend(uint32_t timeout_ms)
+{
+    if (!released) return true;
+    if (atomic_exchange(&suspended, true)) return true;
+    return xSemaphoreTake(released, pdMS_TO_TICKS(timeout_ms)) == pdTRUE;
+}
+
+void lte_engine_resume(void)
+{
+    if (released) xSemaphoreTake(released, 0);
+    atomic_store(&suspended, false);
+}
+
+void lte_engine_rescan(void) { atomic_store(&rescan_asked, true); }

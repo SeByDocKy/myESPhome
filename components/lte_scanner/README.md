@@ -1,0 +1,106 @@
+# lte_scanner
+
+Receive-only LTE cell scanner for the **ESP32-S31**, as an ESPHome external component. It listens to LTE band 7
+downlink carriers, decodes the MIB and SIB1 broadcast by the cells around, and reports who runs them and where they are.
+
+**It never transmits.** It is not a modem: it gives no data connection.
+
+> Status: experimental. The radio and decoding code has read SIB1s on an ESP32-S31-Function-CoreBoard-1 as a native
+> ESP-IDF 6.1.1 firmware. The ESPHome component compiles, but has not yet been run on hardware.
+
+## Requirements
+
+- ESP32-S31 (tested board: ESP32-S31-Function-CoreBoard-1)
+- ESPHome with ESP32-S31 support (ESP-IDF 6.1.1), `esp-idf` framework
+- `psram:` and `cpu_frequency: 320MHz` (recommended)
+
+## Configuration
+
+```yaml
+external_components:
+  - source: github://SeByDocKy/myESPhome
+    components: [lte_scanner]
+
+lte_scanner:
+  id: lte
+  scan_interval: 60s
+  retry_interval: 30min
+  carriers:
+    - id: sfr
+      frequency: 2627.5MHz
+      bandwidth: 15MHz
+```
+
+See `test_lte_scanner_ethernet.yaml` for a complete example with the four French band 7 carriers.
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `carriers` | required | 1 to 8 carriers. |
+| `carriers[].id` | required | Also used as the carrier name. Avoid C names such as `free`. |
+| `carriers[].frequency` | required | Downlink centre frequency. |
+| `carriers[].bandwidth` | required | `15MHz` or `20MHz`. |
+| `scan_interval` | `60s` | Pause between two passes over all carriers. |
+| `retry_interval` | `30min` | When cells that could not be read are tried again. |
+
+A cell that has been read is not read again until the `rescan` button is pressed or the board restarts. One cell is read
+per carrier and per pass, strongest first.
+
+## Sharing the radio with Wi-Fi
+
+The scanner and the `wifi:` component use the same radio. Set `enable_on_boot: false` and:
+
+- call `lte_scanner.suspend` **before** `wifi.enable`;
+- call `lte_scanner.resume` **after** `wifi.disable`;
+- call `lte_scanner.suspend` before an OTA update.
+
+If Wi-Fi is found enabled, the scan suspends itself and logs a warning. With Wi-Fi only (no Ethernet), the scanner does
+not scan.
+
+## Entities
+
+Carrier entities take `lte_scanner_id` and `carrier_id`, and show the last cell read on that carrier.
+
+### Sensors
+
+| Key | Description |
+| --- | --- |
+| `tracking_area_code` | TAC |
+| `enb_id` | eNodeB identifier |
+| `sector_id` | Sector within the eNodeB |
+| `pci` | Physical cell identity |
+| `detection_score` | Cell detection score (diagnostic). It is not a signal strength. |
+
+### Text sensors
+
+| Key | Description |
+| --- | --- |
+| `operator` | MCC-MNC, for example `208-10` |
+| `cell_identity` | 28-bit cell identity (text, so that it is not rounded) |
+| `cells` | All cells read since the last rescan (no `carrier_id` needed; cut at 255 characters) |
+
+### Switches
+
+| Key | Description |
+| --- | --- |
+| `scanning` | Start or stop the scan |
+
+### Buttons
+
+| Key | Description |
+| --- | --- |
+| `rescan` | Forget the cells read and failed, and start again |
+
+## Limitations
+
+- Band 7 carriers at 15 or 20 MHz are the tested cases.
+- Cells are detected intermittently: a weak cell may take several passes, or never be read.
+- Only the lower half of the internal SRAM is available to the application: keep the configuration small.
+
+## License
+
+ESPHome component: copyright (c) 2026 e-2-nomy.
+
+This component is **not** under the MIT license: it derives from GPL and AGPL code. The radio capture is taken from
+[ESP-SDR](https://github.com/ESPARGOS/esp-sdr), commit 3ab3b65 (GPL-3.0), and the cell search and decoding are
+AGPL-3.0-or-later (see `LICENSE` and `idf/lte_radio/scan/LICENSE.AGPL-3.0`). The component as a whole is distributed
+under the AGPL-3.0-or-later.
