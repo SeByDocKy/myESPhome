@@ -13,6 +13,7 @@ downlink carriers, decodes the MIB and SIB1 broadcast by the cells around, and r
 - ESP32-S31 (tested board: ESP32-S31-Function-CoreBoard-1)
 - ESPHome with ESP32-S31 support (ESP-IDF 6.1.1), `esp-idf` framework
 - `psram:` and `cpu_frequency: 320MHz` (recommended)
+- With RGMII Ethernet, `psram: speed: 250MHz`: at 200MHz the 125 MHz Ethernet clock cannot be generated
 
 ## Configuration
 

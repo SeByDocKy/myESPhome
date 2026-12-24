@@ -133,9 +133,9 @@ static void add_candidate(struct candidate *c, int *n, int pci, int root, float 
 static bool decode(int pci, int nrb, int pss_phase)
 {
     if (sib_begin(pci, nrb, s31_radio_scratch()) != 0) {
-        lte_log(LTE_LOG_ERROR, "decoder: out of memory (%u bytes free, largest block %u)",
-                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_8BIT),
-                 (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT));
+        lte_log(LTE_LOG_ERROR, "decoder: out of memory (free: %u internal, %u PSRAM)",
+                (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
         return false;
     }
     lte_log(LTE_LOG_INFO, "reading PCI %d...", pci);

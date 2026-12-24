@@ -48,7 +48,7 @@ ota:
 
 # The decoder needs memory, and only the lower half of the SRAM is left to the application
 psram:
-  speed: 200MHz
+  speed: 250MHz   # not 200MHz: the Ethernet RGMII clock (125 MHz) comes from the same PLL
 
 # Interfaces by decreasing priority: the default route follows the first one connected
 network:
