@@ -38,6 +38,7 @@ bool TeleInfo::check_crc_(const uint8_t *grp, const uint8_t *grp_end) {
   crc_tmp += 0x20;
   if (raw_crc != crc_tmp) {
     ESP_LOGE(TAG, "bad crc: got %d except %d", raw_crc, crc_tmp);
+    crc_errors_++;
     return false;
   }
 
@@ -56,12 +57,28 @@ bool TeleInfo::read_chars_until_(bool drop, uint8_t c) {
     if (drop)
       continue;
     /*
+     * A frame never contains STX: seeing one while collecting means the end of the previous
+     * frame was lost (UART overflow). Drop the partial frame and resynchronise on this one.
+     */
+    if (received == 0x2) {
+      buf_index_ = 0;
+      partial_frames_++;
+      continue;
+    }
+    /*
      * Internal buffer is full, switch to OFF mode.
      * Data will be retrieved on next update.
      */
     if (buf_index_ >= (MAX_BUF_SIZE - 1)) {
       ESP_LOGW(TAG, "Internal buffer full");
-      state_ = STATE_OFF;
+      buffer_overflows_++;
+      if (estimation_enabled_) {
+        // Continuous mode has no update() to restart the state machine: resynchronise right away
+        buf_index_ = 0;
+        state_ = STATE_ON;
+      } else {
+        state_ = STATE_OFF;
+      }
       return false;
     }
     buf_[buf_index_++] = received;
@@ -199,6 +216,7 @@ void TeleInfo::loop() {
       }
       if (estimation_enabled_) {
         publish_pending_ = false;
+        publish_diagnostics_(frame_end_ms_);
         run_estimator_(frame_end_ms_);
         // Keep reading: the next STX starts a new frame
         buf_index_ = 0;
@@ -287,6 +305,18 @@ void TeleInfo::collect_estimator_input_(const char *tag, const char *val) {
   }
 }
 
+// Link quality indicators, published for every received frame (even when the estimators skip it)
+void TeleInfo::publish_diagnostics_(uint32_t frame_end_ms) {
+  if (this->have_last_frame_) {
+    this->publish_virtual_(VTAG_FRAME_PERIOD, static_cast<float>(frame_end_ms - this->last_frame_ms_) / 1000.0f, "%.2f");
+  }
+  this->have_last_frame_ = true;
+  this->last_frame_ms_ = frame_end_ms;
+  this->publish_virtual_(VTAG_CRC_ERRORS, static_cast<float>(this->crc_errors_), "%.0f");
+  this->publish_virtual_(VTAG_LOST_FRAMES, static_cast<float>(this->partial_frames_ + this->buffer_overflows_), "%.0f");
+  this->publish_virtual_(VTAG_ESTIMATOR_RESTARTS, static_cast<float>(this->estimator_restarts_), "%.0f");
+}
+
 void TeleInfo::publish_virtual_(const char *tag, float value, const char *fmt) {
   char buf[24];
   snprintf(buf, sizeof(buf), fmt, value);
@@ -301,6 +331,8 @@ void TeleInfo::run_estimator_(uint32_t frame_end_ms) {
   this->estimator_.set_subscribed_power(this->subscribed_power_override_ > 0 ? this->subscribed_power_override_
                                                                            : this->subscribed_from_tic_);
   const auto &o = this->estimator_.on_frame(frame_end_ms, this->apparent_va_, this->energy_sum_wh_);
+  if (o.restarted)
+    this->estimator_restarts_++;
   if (o.restarted)
     ESP_LOGW(TAG, "Estimators restarted: frame period %" PRIu32 " ms, index step %" PRId64 " Wh", o.period_ms,
              o.energy_step_wh);

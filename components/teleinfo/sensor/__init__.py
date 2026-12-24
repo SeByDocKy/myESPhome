@@ -6,6 +6,8 @@ import esphome.config_validation as cv
 from esphome.const import (
     CONF_ACCURACY_DECIMALS,
     CONF_DEVICE_CLASS,
+    CONF_ENTITY_CATEGORY,
+    ENTITY_CATEGORY_DIAGNOSTIC,
     CONF_ICON,
     CONF_ID,
     CONF_STATE_CLASS,
@@ -76,6 +78,19 @@ _ESTIMATED_COSPHI = {
     CONF_ACCURACY_DECIMALS: 3,
     CONF_ICON: "mdi:angle-acute",
 }
+# Link quality counters published by the hub in continuous mode (diagnostic entities)
+_DIAG_COUNTER = {
+    CONF_STATE_CLASS: STATE_CLASS_TOTAL_INCREASING,
+    CONF_ENTITY_CATEGORY: ENTITY_CATEGORY_DIAGNOSTIC,
+    CONF_ICON: "mdi:counter",
+}
+_DIAG_FRAME_PERIOD = {
+    CONF_UNIT_OF_MEASUREMENT: UNIT_SECOND,
+    CONF_DEVICE_CLASS: DEVICE_CLASS_DURATION,
+    CONF_STATE_CLASS: STATE_CLASS_MEASUREMENT,
+    CONF_ENTITY_CATEGORY: ENTITY_CATEGORY_DIAGNOSTIC,
+    CONF_ACCURACY_DECIMALS: 2,
+}
 # Numeric values without a physical unit (indexes, bit fields, versions)
 _NO_UNIT: dict[str, str] = {}
 
@@ -105,6 +120,10 @@ TIC_TAG_CONFIGS = {
     "active_power_cosphi": _ESTIMATED_POWER,
     "active_power_edge": _ESTIMATED_POWER,
     "active_power_fusion": _ESTIMATED_POWER,
+    "frame_period": _DIAG_FRAME_PERIOD,
+    "crc_errors": _DIAG_COUNTER,
+    "lost_frames": _DIAG_COUNTER,
+    "estimator_restarts": _DIAG_COUNTER,
     # Standard mode
     "EA": _ENERGY,
     "ER": _REACTIVE_ENERGY,

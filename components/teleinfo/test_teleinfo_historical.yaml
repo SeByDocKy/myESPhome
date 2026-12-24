@@ -57,6 +57,18 @@ sensor:
   - platform: teleinfo
     tag_name: active_power_fusion
     name: ${name}_active_power_fusion
+  - platform: teleinfo
+    tag_name: frame_period
+    name: ${name}_frame_period
+  - platform: teleinfo
+    tag_name: crc_errors
+    name: ${name}_crc_errors
+  - platform: teleinfo
+    tag_name: lost_frames
+    name: ${name}_lost_frames
+  - platform: teleinfo
+    tag_name: estimator_restarts
+    name: ${name}_estimator_restarts
 
   # Regular tags (published every update_interval)
   - platform: teleinfo

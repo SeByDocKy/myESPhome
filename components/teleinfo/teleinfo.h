@@ -23,6 +23,11 @@ static const char *const VTAG_COSPHI = "cosphi";
 static const char *const VTAG_P_COSPHI = "active_power_cosphi";
 static const char *const VTAG_P_EDGE = "active_power_edge";
 static const char *const VTAG_P_FUSION = "active_power_fusion";
+// Link quality indicators, published at every received frame when power_estimation is enabled
+static const char *const VTAG_FRAME_PERIOD = "frame_period";
+static const char *const VTAG_CRC_ERRORS = "crc_errors";
+static const char *const VTAG_LOST_FRAMES = "lost_frames";
+static const char *const VTAG_ESTIMATOR_RESTARTS = "estimator_restarts";
 
 class TeleInfoListener {
  public:
@@ -72,6 +77,7 @@ class TeleInfo final : public PollingComponent, public uart::UARTDevice {
   void publish_virtual_(const char *tag, float value, const char *fmt);
   void collect_estimator_input_(const char *tag, const char *val);
   void run_estimator_(uint32_t frame_end_ms);
+  void publish_diagnostics_(uint32_t frame_end_ms);
 
   // ---- power estimation ----
   bool estimation_enabled_{false};
@@ -87,5 +93,12 @@ class TeleInfo final : public PollingComponent, public uart::UARTDevice {
   uint64_t energy_sum_wh_{0};
   uint8_t energy_found_{0};
   uint32_t subscribed_from_tic_{0};
+  // link quality counters
+  uint32_t crc_errors_{0};
+  uint32_t partial_frames_{0};
+  uint32_t buffer_overflows_{0};
+  uint32_t estimator_restarts_{0};
+  bool have_last_frame_{false};
+  uint32_t last_frame_ms_{0};
 };
 }  // namespace esphome::teleinfo

@@ -88,6 +88,10 @@ Require the `power_estimation:` block of the hub. Published at every frame (abou
 | `active_power_cosphi` | W | Estimated active power, P = S × cos φ |
 | `active_power_edge` | W | Estimated active power from the Wh index edges, P = 3600 / Δt |
 | `active_power_fusion` | W | Signed estimated active power: edge level + fast variations of S; `-fusion_injection_power` while `SINSTS` is 0 |
+| `frame_period` | s | Diagnostic: time between the last two TIC frames (about 1 s on a healthy link) |
+| `crc_errors` | | Diagnostic: number of TIC groups rejected because of a bad checksum since boot |
+| `lost_frames` | | Diagnostic: number of truncated frames (end of frame lost, buffer overflow) since boot |
+| `estimator_restarts` | | Diagnostic: number of times the estimators had to restart (gap longer than 60 s, index going backwards) |
 
 #### Standard mode
 
@@ -247,6 +251,14 @@ is longer than the last interval). It does not use the apparent power at all.
 Its resolution is limited by the 1 Wh quantisation and by the 1 s frame period: it is accurate at low power
 (a 300 W load increments every 12 s) and noisy at high power (at 1.5 kW an increment comes every 2–3 frames).
 It is best used as a cross-check, or when the load is small, for instance around zero-injection set points.
+
+### Link quality diagnostics
+
+When `power_estimation:` is enabled the four diagnostic sensors above are published for every received frame.
+They tell you quickly whether a flat estimator curve comes from the estimator or from the link: a `frame_period`
+well above 1 s, or fast growing `crc_errors` / `lost_frames`, means the UART data does not reach the hub intact.
+On a busy ESP32 enlarge the receive buffer (`rx_buffer_size: 2048` in the `uart:` block). Isolated lost frames are
+bridged by the estimators; only a gap longer than 60 s restarts them.
 
 ### Fusion estimator (`active_power_fusion`)
 

@@ -17,7 +17,7 @@ static double rnd() { rng_state = rng_state * 1664525u + 1013904223u; return (rn
 
 // Returns number of failed checks
 static int run(const char *name, int seconds, std::function<Load(int)> profile, uint32_t subscribed, double settle_s,
-               double max_mae_cos, bool check) {
+               double max_mae_cos, bool check, double p_keep = 1.0) {
   PowerEstimator est;
   est.configure(0.85f, 12);
   est.set_subscribed_power(subscribed);
@@ -31,6 +31,7 @@ static int run(const char *name, int seconds, std::function<Load(int)> profile, 
     Load l = profile(t);
     energy_wh += l.p * period / 3.6e6;
     double S = l.p / l.cos;
+    if (p_keep < 1.0 && rnd() > p_keep) continue;  // frame lost on the UART
     // Linky: apparent power is an integer, active energy index is an integer (floor)
     auto o = est.on_frame(now, (uint32_t)std::lround(S), (uint64_t)std::floor(energy_wh));
     if (t < settle_s) continue;
@@ -107,6 +108,13 @@ int main() {
     double S = std::sqrt(p * p + q * q); return Load{p, p / S}; }, 6000, 900, 80, true);
   // 5. Near zero: 30 W standby cos 0.5
   fails += run("standby 30W cos0.50", 7200, [](int) { return Load{30, 0.50}; }, 6000, 1800, 40, false);
+  // 5b. Lossy link: only a fraction of the frames reach the estimator (UART overruns, CRC errors)
+  fails += run("mixed household, 30% frames kept", 7200, [](int t) {
+    double p = 100, q = 0;
+    if ((t / 900) % 2 == 0) { p += 120; q += 120 * std::tan(std::acos(0.6)); }
+    if (t > 3000 && t < 3600) { p += 1800; q += 1800 * std::tan(std::acos(0.98)); }
+    double S = std::sqrt(p * p + q * q); return Load{p, p / S}; }, 6000, 900, 90, true, 0.30);
+  fails += run("1500W cos0.90, 15% frames kept", 3600, [](int) { return Load{1500, 0.90}; }, 6000, 600, 35, true, 0.15);
   // 6. Lost frames recovery (gap) -> must not crash / produce NaN
   {
     PowerEstimator est; est.configure(0.85f, 12); uint32_t now = 0; double e = 1000;

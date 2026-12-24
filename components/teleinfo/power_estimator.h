@@ -38,8 +38,11 @@ class PowerEstimator {
   static constexpr uint8_t PAGES = 20;
   static constexpr uint8_t MAX_SAMPLES = 12;
   static constexpr uint8_t PERIOD_HISTORY = 16;
-  // A frame period longer than this means frames were lost: the accumulators are reset
-  static constexpr uint32_t MAX_FRAME_PERIOD_MS = 10000;
+  // A frame period longer than this means the link was down: the accumulators are reset.
+  // Shorter gaps (a few lost frames) are bridged: the apparent power is held over the gap
+  static constexpr uint32_t MAX_FRAME_PERIOD_MS = 60000;
+  // Periods up to this value are regular frames and feed the period average
+  static constexpr uint32_t NORMAL_FRAME_PERIOD_MS = 3000;
   // More than this many Wh in one frame is not physical for a residential meter
   static constexpr int64_t MAX_ENERGY_STEP_WH = 1000;
 
@@ -115,19 +118,24 @@ class PowerEstimator {
       this->have_inc_ = false;
       this->last_dt_ms_ = 0;
       this->n_period_ = 0;
+      this->period_idx_ = 0;
       this->slp_valid_ = false;
       return this->out_;
     }
 
-    // Smoothed frame period: more stable than the raw loop-jitter-affected value
-    this->periods_[this->period_idx_] = period;
-    this->period_idx_ = (this->period_idx_ + 1) % PERIOD_HISTORY;
-    if (this->n_period_ < PERIOD_HISTORY)
-      this->n_period_++;
-    uint32_t sum = 0;
-    for (uint8_t i = 0; i < this->n_period_; i++)
-      sum += this->periods_[i];
-    float duration_ms = static_cast<float>(sum) / this->n_period_;
+    // Smoothed frame period: more stable than the raw loop-jitter-affected value. Only regular
+    // frames feed the average; after lost frames the real elapsed time is used.
+    float duration_ms = static_cast<float>(period);
+    if (period <= NORMAL_FRAME_PERIOD_MS) {
+      this->periods_[this->period_idx_] = period;
+      this->period_idx_ = (this->period_idx_ + 1) % PERIOD_HISTORY;
+      if (this->n_period_ < PERIOD_HISTORY)
+        this->n_period_++;
+      uint32_t sum = 0;
+      for (uint8_t i = 0; i < this->n_period_; i++)
+        sum += this->periods_[i];
+      duration_ms = static_cast<float>(sum) / this->n_period_;
+    }
 
     this->update_cosphi_(duration_ms, apparent_va, static_cast<uint32_t>(de));
     this->update_edge_(now_ms, static_cast<uint32_t>(de));
