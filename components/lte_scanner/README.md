@@ -117,9 +117,9 @@ and, the first time after boot that a read fails, prints them on the console so 
 run on them on a PC. If the PC reads the cell, the captures are sound and the fault is in the processing on
 the chip; if it does not either, the captures themselves are bad.
 
-The dump is about 2.7 MB of `LTEDUMP` lines, and the scan pauses while it is printed: about 4 minutes at
-115200 baud, 30 seconds with `logger: baud_rate: 921600`. It goes to the serial console only, not to the
-API. Save the log to a file:
+The dump is about 2.7 MB of `LTEDUMP` lines, and the scan pauses while it is printed. It needs
+`logger: baud_rate: 921600` (30 seconds): at 115200 baud it takes 4 minutes and the task watchdog reboots
+the board before the end. It goes to the serial console only, not to the API. Save the log to a file:
 
 ```
 esphome logs your_config.yaml --device COM4 | Tee-Object dump.txt   # PowerShell

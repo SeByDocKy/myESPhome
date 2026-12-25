@@ -174,10 +174,11 @@ static bool decode(int pci, int nrb, int pss_phase)
     if (!done)
         lte_log(LTE_LOG_INFO, "gave up on PCI %d: %d captures, %d SIB1 occasions, MIB %s", pci, s->captures, s->sib_captures,
                  s->ports ? "read" : "not read");
-    lte_log(LTE_LOG_DEBUG, "longest burst processing %d ms", (int)(worst / 1000));
+    lte_log(LTE_LOG_DEBUG, "carrier offset %+d Hz, longest burst processing %d ms", (int)s->cfo_hz,
+             (int)(worst / 1000));
     if (recording) {
         if (!done && !halt()) {
-            lte_log(LTE_LOG_WARNING, "capture dump of PCI %d: a few minutes at 115200 baud, do not reset", pci);
+            lte_log(LTE_LOG_WARNING, "capture dump of PCI %d: needs logger baud_rate 921600, do not reset", pci);
             vTaskDelay(pdMS_TO_TICKS(500)); /* let the log out first */
             dump_print(pci, nrb, halt);
             dump_wanted = false;

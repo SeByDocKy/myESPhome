@@ -27,6 +27,7 @@ struct sib_info {
     int q_rxlevmin_dbm, barred;
     /* progress */
     int captures, sf0_captures, sib_captures;
+    float cfo_hz; /* carrier offset being corrected */
     int len;
     uint8_t raw[132];
 };

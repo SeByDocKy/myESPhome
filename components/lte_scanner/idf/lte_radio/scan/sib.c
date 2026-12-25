@@ -45,6 +45,9 @@ struct state {
     int alternate;
     int lag;             /* where the cell sits, samples after nominal */
     int shift_us;        /* correction of the caller's grid for clock drift */
+    cf cp;               /* cyclic prefix correlation, summed over the bursts: its angle is the offset */
+    int coarse;          /* where this burst's prefixes put the symbols, units after nominal */
+    int have_coarse;
     /* MIB */
     int mib;             /* 1 when decoded */
     int64_t mib_half;    /* half frame index of the sf0 the SFN belongs to */
@@ -231,6 +234,73 @@ static int kidx(int i) { return i - nsc() / 2 + (i >= nsc() / 2); } /* subcarrie
 /* The phase of subcarrier k for a delay of d units. */
 static inline cf twiddle(int k, int d) { return S->tw[(k * d * S->scale) & (S->nfft - 1)]; }
 
+/* The carrier offset (the board's crystal against the network's clock) and where the symbols are.
+ * A cyclic prefix repeats the end of its
+ * symbol 1/15 kHz later, turned by the offset: no ambiguity up to 7.5 kHz. The pilots alone, 4 symbols apart,
+ * only reach 1.7 kHz. Every position of the slot is tried, and the best one says when the symbols start: a
+ * capture can begin tens of microseconds late, while the pilots' echo only places a cell within 11 us (they
+ * are 6 subcarriers apart) and is searched over +-6.5 us. */
+#define CP_LAG 1333      /* and a third: 1024 samples at 15.36 MS/s, at 20 */
+#define CP_BINS 2500     /* a slot, in bins of 4 samples at 20 MS/s */
+#define CP_WIDTH 23      /* bins: the shortest prefix */
+#define CP_MIN_RHO 0.3f  /* under this, the burst says nothing */
+
+static cf mixed(const struct burst *b, int m)
+{
+    const cf v = {(float)((int32_t)(b->w[m] << 22) >> 22) - b->mean_i,
+                  b->mean_q - (float)((int32_t)(b->w[m] << 12) >> 22)};
+    return cmul(v, S->mix[m % 40]);
+}
+
+/* -1: the burst shows no prefixes. Else the bin of a slot's start. */
+static int track_offset(const struct burst *b)
+{
+    static const int prefix[7] = {0, 360, 717, 1074, 1431, 1788, 2145}; /* bins from the slot's start */
+    cf *sum = (cf *)W; /* scratch of this call, free before the first symbol */
+    float *energy = (float *)(sum + CP_BINS);
+    memset(sum, 0, CP_BINS * sizeof(*sum));
+    memset(energy, 0, CP_BINS * sizeof(*energy));
+    for (int m = 0; m + CP_LAG + 1 < b->n; m++) {
+        const cf x = mixed(b, m), a = mixed(b, m + CP_LAG), c = mixed(b, m + CP_LAG + 1);
+        const cf late = {(2 * a.re + c.re) / 3, (2 * a.im + c.im) / 3};
+        const int bin = m / 4 % CP_BINS;
+        sum[bin] = cadd(sum[bin], cmulc(x, late));
+        energy[bin] += 0.5f * (cpow2(x) + cpow2(late));
+    }
+    cf best = {0, 0};
+    float best_power = 0, best_energy = 1;
+    int best_at = 0;
+    for (int at = 0; at < CP_BINS; at++) {
+        cf c = {0, 0};
+        float e = 0;
+        for (int l = 0; l < 7; l++)
+            for (int k = 0; k < CP_WIDTH; k++) {
+                const int bin = (at + prefix[l] + k) % CP_BINS;
+                c = cadd(c, sum[bin]), e += energy[bin];
+            }
+        if (cpow2(c) > best_power) best_power = cpow2(c), best = c, best_energy = e, best_at = at;
+    }
+    const float rho = sqrtf(best_power) / (best_energy + 1e-9f);
+    if (rho < CP_MIN_RHO) return -1;
+    const float unit = rho / (sqrtf(best_power) + 1e-9f);
+    S->cp = (cf){0.8f * S->cp.re + unit * best.re, 0.8f * S->cp.im + unit * best.im};
+    S->info.cfo_hz = -atan2f(S->cp.im, S->cp.re) * 15000.0f / (2 * PI_F);
+    return best_at;
+}
+
+#define SYMBOL_UNITS 1097 /* mean OFDM symbol, prefix included */
+
+/* The delay after "nominal" that the slot found by track_offset() gives, within half a symbol. */
+static int coarse_delay(int bin, int nominal)
+{
+    if (bin < 0) return 0;
+    int d = (bin * 4 * 96 / 125 - nominal + EARLY) % SLOT;
+    if (d < 0) d += SLOT;
+    if (d > SLOT / 2) d -= SLOT;
+    const int symbols = (d + (d >= 0 ? SYMBOL_UNITS / 2 : -SYMBOL_UNITS / 2)) / SYMBOL_UNITS;
+    return d - symbols * SYMBOL_UNITS;
+}
+
 /* The used subcarriers of symbol s into y; false if the burst does not hold it. */
 static bool symbol(struct burst *b, int s, cf *y)
 {
@@ -239,6 +309,10 @@ static bool symbol(struct burst *b, int s, cf *y)
     if (first < -24L * phases || last / phases + TAPS / 2 > b->n + 24) return false;
     if (b->have == s) return true; /* the ports share their pilot symbols */
     cf *x = W->rf.fft;
+    /* undo the carrier offset, in phase from one symbol of the burst to the next */
+    const float turn = -2 * PI_F * S->info.cfo_hz / (15.36e6f * S->scale);
+    const cf step = {cosf(turn), sinf(turn)};
+    cf rot = {cosf(turn * st), sinf(turn * st)};
     for (int n = 0; n < S->nfft; n++) {
         const long pos = (long)(st + n) * 125;
         long i0 = pos / phases;
@@ -254,7 +328,8 @@ static bool symbol(struct burst *b, int s, cf *y)
             const cf r = cmul(v, S->mix[m % 40]);
             sum.re += S->taps[ph][k] * r.re, sum.im += S->taps[ph][k] * r.im;
         }
-        x[n] = sum;
+        x[n] = cmul(sum, rot);
+        rot = cmul(rot, step);
     }
     fft(x);
     for (int i = 0; i < nsc(); i++) {
@@ -1056,7 +1131,11 @@ enum sib_event sib_feed(const uint32_t *words, int n, int offset_us, int64_t cal
     }
     b.mean_i = mi / n, b.mean_q = mq / n;
     const int nominal = (SIB_LEAD_US - offset_us) * 1536 / 100; /* units */
-    b.s0 = nominal;
+    const int slot_bin = track_offset(&b);
+    S->have_coarse = slot_bin >= 0;
+    S->coarse = coarse_delay(slot_bin, nominal);
+    const int centre = nominal + S->coarse; /* the echo is searched around this */
+    b.s0 = centre;
 
     /* Which subframe, and where exactly: the pilots' echo. */
     static float prof[CIR_LEN], other[CIR_LEN];
@@ -1089,8 +1168,8 @@ enum sib_event sib_feed(const uint32_t *words, int n, int offset_us, int64_t cal
         /* sure of the subframe only with a clear echo */
         if (sure < 4.0f && !(peak * CIR_LEN > 4.0f * sum)) return SIB_NOTHING;
     }
-    b.s0 = nominal + here + CIR_FROM - EARLY;
-    S->lag = best + CIR_FROM;
+    b.s0 = centre + here + CIR_FROM - EARLY;
+    S->lag = S->coarse + best + CIR_FROM;
 
     if (!S->mib) {
         if (b.sf != 0) return SIB_NOTHING;
@@ -1147,7 +1226,8 @@ int64_t sib_next(int64_t now_us, int pss_phase_us, int *offset_us)
     /* The crystal drifts against the network: once the cell has moved 2.5 us, move the grid after it. */
     if (S && abs(S->lag) > 40) {
         const int us = S->lag * 100 / 1536, moved = us * 1536 / 100;
-        for (int i = 0; i < CIR_LEN; i++) { /* the profile moves with it */
+        /* the profile moves with it, unless it is kept relative to the prefixes */
+        for (int i = 0; i < CIR_LEN && !S->have_coarse; i++) {
             const int d = moved > 0 ? i : CIR_LEN - 1 - i, from = d + moved;
             S->cir[d] = from >= 0 && from < CIR_LEN ? S->cir[from] : 0;
         }
