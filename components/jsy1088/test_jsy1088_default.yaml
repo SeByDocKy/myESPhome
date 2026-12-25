@@ -1,0 +1,203 @@
+# JSY1088 (single-phase, 2 channels) -- test configuration of the native `jsy1088` component.
+# Meter defaults: Modbus address 1, 9600 baud, 8N1. Meter supply: 12 V DC.
+
+substitutions:
+  name: test-jsy1088
+
+esphome:
+  name: ${name}
+  name_add_mac_suffix: false
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+  level: DEBUG
+  # baud_rate: 0
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+api:
+
+ota:
+  - platform: esphome
+
+external_components:
+  - source: github://SeByDocKy/myESPhome
+    components: [jsy1088]
+    refresh: 0s
+
+uart:
+  id: uart_jsy1088
+  tx_pin: GPIO17
+  rx_pin: GPIO16
+  baud_rate: 9600
+  stop_bits: 1
+
+modbus:
+  id: modbus_jsy1088
+  uart_id: uart_jsy1088
+  # flow_control_pin: GPIO4       # RS485 transceiver with a DE/RE pin
+
+modbus_controller:
+  # Fast: measurements 0x0040-0x0057
+  - id: jsy1088_fast
+    modbus_id: modbus_jsy1088
+    address: 0x01
+    update_interval: 1s
+  # Slow: system registers 0x0000-0x0004 and settings 0x0021-0x0034
+  - id: jsy1088_slow
+    modbus_id: modbus_jsy1088
+    address: 0x01
+    update_interval: 60s
+
+jsy1088:
+  id: jsy1088_0
+  modbus_controller_id: jsy1088_fast
+  slow_modbus_controller_id: jsy1088_slow
+
+sensor:
+  - platform: jsy1088
+    jsy1088_id: jsy1088_0
+    voltage1:
+      name: ${name}_voltage1
+    current1:
+      name: ${name}_current1
+    power1:
+      name: ${name}_power1
+    energy1:
+      name: ${name}_energy1
+    power_factor1:
+      name: ${name}_power_factor1
+    frequency1:
+      name: ${name}_frequency1
+    temperature1:
+      name: ${name}_temperature1
+    voltage2:
+      name: ${name}_voltage2
+    current2:
+      name: ${name}_current2
+    power2:
+      name: ${name}_power2
+    energy2:
+      name: ${name}_energy2
+    power_factor2:
+      name: ${name}_power_factor2
+    frequency2:
+      name: ${name}_frequency2
+    temperature2:
+      name: ${name}_temperature2
+
+text_sensor:
+  - platform: jsy1088
+    jsy1088_id: jsy1088_0
+    model:
+      name: ${name}_model
+    hardware_version:
+      name: ${name}_hardware_version
+    software_version:
+      name: ${name}_software_version
+    protocol_version:
+      name: ${name}_protocol_version
+
+binary_sensor:
+  - platform: jsy1088
+    jsy1088_id: jsy1088_0
+    voltage_alarm1:
+      name: ${name}_voltage_alarm1
+    current_alarm1:
+      name: ${name}_current_alarm1
+    temperature_alarm1:
+      name: ${name}_temperature_alarm1
+    voltage_alarm2:
+      name: ${name}_voltage_alarm2
+    current_alarm2:
+      name: ${name}_current_alarm2
+    temperature_alarm2:
+      name: ${name}_temperature_alarm2
+    status:
+      name: ${name}_status
+
+number:
+  - platform: jsy1088
+    jsy1088_id: jsy1088_0
+    voltage_ratio1:
+      name: ${name}_voltage_ratio1
+    current_ratio1:
+      name: ${name}_current_ratio1
+    voltage_limit1:
+      name: ${name}_voltage_limit1
+    voltage_alarm_delay1:
+      name: ${name}_voltage_alarm_delay1
+    current_limit1:
+      name: ${name}_current_limit1
+    current_alarm_delay1:
+      name: ${name}_current_alarm_delay1
+    temperature_limit1:
+      name: ${name}_temperature_limit1
+    temperature_alarm_delay1:
+      name: ${name}_temperature_alarm_delay1
+    voltage_ratio2:
+      name: ${name}_voltage_ratio2
+    current_ratio2:
+      name: ${name}_current_ratio2
+    voltage_limit2:
+      name: ${name}_voltage_limit2
+    voltage_alarm_delay2:
+      name: ${name}_voltage_alarm_delay2
+    current_limit2:
+      name: ${name}_current_limit2
+    current_alarm_delay2:
+      name: ${name}_current_alarm_delay2
+    temperature_limit2:
+      name: ${name}_temperature_limit2
+    temperature_alarm_delay2:
+      name: ${name}_temperature_alarm_delay2
+    noise_current:
+      name: ${name}_noise_current
+    modbus_address:
+      name: ${name}_modbus_address
+
+switch:
+  - platform: jsy1088
+    jsy1088_id: jsy1088_0
+    relay1:
+      name: ${name}_relay1
+    trip_on_voltage_alarm1:
+      name: ${name}_trip_on_voltage_alarm1
+    trip_on_current_alarm1:
+      name: ${name}_trip_on_current_alarm1
+    trip_on_temperature_alarm1:
+      name: ${name}_trip_on_temperature_alarm1
+    relay2:
+      name: ${name}_relay2
+    trip_on_voltage_alarm2:
+      name: ${name}_trip_on_voltage_alarm2
+    trip_on_current_alarm2:
+      name: ${name}_trip_on_current_alarm2
+    trip_on_temperature_alarm2:
+      name: ${name}_trip_on_temperature_alarm2
+    buzzer:
+      name: ${name}_buzzer
+
+select:
+  - platform: jsy1088
+    jsy1088_id: jsy1088_0
+    baud_rate:
+      name: ${name}_baud_rate
+    data_format:
+      name: ${name}_data_format
+
+button:
+  - platform: jsy1088
+    jsy1088_id: jsy1088_0
+    reset_energy1:
+      name: ${name}_reset_energy1
+    reset_energy2:
+      name: ${name}_reset_energy2
+    refresh:
+      name: ${name}_refresh
