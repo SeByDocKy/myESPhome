@@ -32,6 +32,7 @@ class LteCarrier {
   SUB_SENSOR(sector_id)
   SUB_SENSOR(pci)
   SUB_SENSOR(detection_score)
+  SUB_SENSOR(frequency_offset)
 #endif
 #ifdef USE_TEXT_SENSOR
   SUB_TEXT_SENSOR(operator)

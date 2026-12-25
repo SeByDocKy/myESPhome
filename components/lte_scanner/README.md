@@ -71,6 +71,7 @@ Carrier entities take `lte_scanner_id` and `carrier_id`, and show the last cell 
 | `sector_id` | Sector within the eNodeB |
 | `pci` | Physical cell identity |
 | `detection_score` | Cell detection score (diagnostic). It is not a signal strength. |
+| `frequency_offset` | Carrier frequency offset in Hz measured while reading the cell (diagnostic). Updated only when a cell is read: once per cell until a rescan. |
 
 ### Text sensors
 

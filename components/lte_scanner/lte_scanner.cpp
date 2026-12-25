@@ -44,6 +44,8 @@ void LteCarrier::publish(const lte_result &result) {
     this->pci_sensor_->publish_state(result.pci);
   if (this->detection_score_sensor_ != nullptr)
     this->detection_score_sensor_->publish_state(result.score);
+  if (this->frequency_offset_sensor_ != nullptr)
+    this->frequency_offset_sensor_->publish_state(result.cfo_hz);
 #endif
 #ifdef USE_TEXT_SENSOR
   if (this->operator_text_sensor_ != nullptr) {

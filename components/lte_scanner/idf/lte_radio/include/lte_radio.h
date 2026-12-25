@@ -23,6 +23,7 @@ struct lte_result {
     uint32_t cell_id;
     char mcc[4], mnc[4];
     float score; /* SSS detection score */
+    float cfo_hz; /* carrier offset measured while reading the cell */
 };
 
 enum { LTE_LOG_ERROR, LTE_LOG_WARNING, LTE_LOG_INFO, LTE_LOG_DEBUG };

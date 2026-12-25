@@ -139,6 +139,8 @@ sensor:
       name: ${name}_sfr_pci
     detection_score:
       name: ${name}_sfr_detection_score
+    frequency_offset:
+      name: ${name}_sfr_frequency_offset
   - platform: lte_scanner
     lte_scanner_id: lte
     carrier_id: bouygues
@@ -152,6 +154,8 @@ sensor:
       name: ${name}_bouygues_pci
     detection_score:
       name: ${name}_bouygues_detection_score
+    frequency_offset:
+      name: ${name}_bouygues_frequency_offset
   - platform: lte_scanner
     lte_scanner_id: lte
     carrier_id: orange
@@ -165,6 +169,8 @@ sensor:
       name: ${name}_orange_pci
     detection_score:
       name: ${name}_orange_detection_score
+    frequency_offset:
+      name: ${name}_orange_frequency_offset
   - platform: lte_scanner
     lte_scanner_id: lte
     carrier_id: free_mobile
@@ -178,6 +184,8 @@ sensor:
       name: ${name}_free_pci
     detection_score:
       name: ${name}_free_detection_score
+    frequency_offset:
+      name: ${name}_free_frequency_offset
 
 switch:
   - platform: lte_scanner

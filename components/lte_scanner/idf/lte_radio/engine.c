@@ -249,7 +249,8 @@ static void scan_carrier(int c)
         if (decode(pci, carriers[c].nrb, best_us[cand[k].root])) {
             const struct sib_info *s = sib_get();
             struct lte_result out = {.carrier = (uint8_t)c, .pci = (uint16_t)pci, .tac = (uint16_t)s->tac,
-                                     .cell_id = s->cell_id, .score = cand[k].score};
+                                     .cell_id = s->cell_id, .score = cand[k].score,
+                                     .cfo_hz = s->cfo_hz};
             memcpy(out.mcc, s->mcc[0], 4);
             memcpy(out.mnc, s->mnc[0], 4);
             read_ok[c][pci] = true;

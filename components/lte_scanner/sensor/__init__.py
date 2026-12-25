@@ -1,7 +1,12 @@
 import esphome.codegen as cg
 from esphome.components import sensor
 import esphome.config_validation as cv
-from esphome.const import ENTITY_CATEGORY_DIAGNOSTIC, STATE_CLASS_MEASUREMENT
+from esphome.const import (
+    DEVICE_CLASS_FREQUENCY,
+    ENTITY_CATEGORY_DIAGNOSTIC,
+    STATE_CLASS_MEASUREMENT,
+    UNIT_HERTZ,
+)
 
 from .. import CONF_CARRIER_ID, CONF_LTE_SCANNER_ID, LteCarrier, LteScanner
 
@@ -15,6 +20,14 @@ TYPES = {
     "detection_score": sensor.sensor_schema(
         icon="mdi:signal",
         accuracy_decimals=3,
+        state_class=STATE_CLASS_MEASUREMENT,
+        entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
+    ),
+    "frequency_offset": sensor.sensor_schema(
+        unit_of_measurement=UNIT_HERTZ,
+        icon="mdi:sine-wave",
+        accuracy_decimals=0,
+        device_class=DEVICE_CLASS_FREQUENCY,
         state_class=STATE_CLASS_MEASUREMENT,
         entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
     ),
