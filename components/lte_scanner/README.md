@@ -97,6 +97,18 @@ Carrier entities take `lte_scanner_id` and `carrier_id`, and show the last cell 
 - Cells are detected intermittently: a weak cell may take several passes, or never be read.
 - Only the lower half of the internal SRAM is available to the application: keep the configuration small.
 
+## Diagnostic: interference lines
+
+At each pass the log gives, per carrier (DEBUG level), the four narrow lines that stand highest above the
+spectrum around them, as RF frequency and height in dB:
+
+```
+sfr: lines 2625.000 MHz +19.6 dB, ...
+```
+
+A strong line that stays at the same frequency and appears only with some part of the configuration (for example
+`ethernet:`) comes from the board itself, not from the network. Heights of a dB or two are ordinary noise.
+
 ## License
 
 ESPHome component: copyright (c) 2026 e-2-nomy.

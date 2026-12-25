@@ -18,6 +18,7 @@
 #include "s31_radio.h"
 #include "scan_dsp.h"
 #include "sib.h"
+#include "spur.h"
 
 
 static struct lte_carrier_config carriers[LTE_MAX_CARRIERS];
@@ -103,6 +104,7 @@ static int collect(int lock_us, float offset, struct scan_table *t, int best_us[
             p += i * i + q * q;
         }
         *power += p / SCAN_RAW_MAX;
+        if (lock_us < 0) spur_add(w, SCAN_RAW_MAX, 20.0e6f); /* diagnostic: the whole period only */
         const float before[3] = {t->pss_metric[0], t->pss_metric[1], t->pss_metric[2]};
         scan_dsp_burst(w, SCAN_RAW_MAX, offset, t);
         for (int r = 0; r < 3; r++)
@@ -173,6 +175,19 @@ static bool decode(int pci, int nrb, int pss_phase)
 static uint8_t tries[LTE_MAX_CARRIERS][504]; /* 2: not to be read again */
 static bool read_ok[LTE_MAX_CARRIERS][504];
 
+/* The strongest narrow lines of this pass's spectrum: RF frequency and height over the surroundings. */
+static void log_spurs(const char *name, unsigned lo_mhz)
+{
+    struct spur top[SPUR_TOP];
+    const int n = spur_top(top);
+    char line[128] = "";
+    int at = 0;
+    for (int i = 0; i < n && at < (int)sizeof(line) - 1; i++)
+        at += snprintf(line + at, sizeof(line) - at, "%s%.3f MHz +%.1f dB", i ? ", " : "",
+                       (double)(lo_mhz + top[i].offset_hz / 1.0e6f), (double)top[i].db);
+    lte_log(LTE_LOG_DEBUG, "%s: lines %s", name, line);
+}
+
 static void scan_carrier(int c)
 {
     static struct scan_table search, locked;
@@ -186,12 +201,14 @@ static void scan_carrier(int c)
     int candidates = 0;
     s31_radio_tune(lo);
     memset(&search, 0, sizeof(search));
+    const bool spectrum = spur_reset();
     const int ok = collect(-1, offset, &search, best_us, &power);
     if (halt()) return;
     lte_log(LTE_LOG_DEBUG, "%s %u kHz: %d/%d captures, %.1f dBFS, PSS %.2f %.2f %.2f", carriers[c].name,
              (unsigned)carriers[c].khz, ok, BURSTS,
              ok ? 10.0f * log10f(power / ok / 262144.0f + 1e-12f) : 0.0f, search.pss_metric[0], search.pss_metric[1],
              search.pss_metric[2]);
+    if (spectrum && ok) log_spurs(carriers[c].name, lo);
     for (int r = 0; r < 3 && !halt(); r++) {
         if (search.pss_metric[r] < LOCK_MIN_PSS) continue;
         int locked_us[3] = {best_us[0], best_us[1], best_us[2]};
