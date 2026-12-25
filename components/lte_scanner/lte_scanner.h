@@ -56,6 +56,7 @@ class LteScanner : public Component {
   void add_carrier(LteCarrier *carrier) { this->carriers_.push_back(carrier); }
   void set_scan_interval(uint32_t ms) { this->scan_interval_ = ms; }
   void set_retry_interval(uint32_t ms) { this->retry_interval_ = ms; }
+  void set_dump_failed_read(bool dump) { this->dump_failed_read_ = dump; }
 
   void set_scanning(bool scanning) { lte_engine_set_enabled(scanning); }
   void rescan();
@@ -75,6 +76,7 @@ class LteScanner : public Component {
   uint32_t scan_interval_{60000};
   uint32_t retry_interval_{1800000};
   bool suspended_{false};
+  bool dump_failed_read_{false};
 };
 
 template<typename... Ts> class SuspendAction : public Action<Ts...>, public Parented<LteScanner> {

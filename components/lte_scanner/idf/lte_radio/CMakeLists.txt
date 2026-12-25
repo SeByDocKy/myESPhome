@@ -1,6 +1,7 @@
 idf_component_register(
     SRCS "radio/radio.c" "radio/burst_gain_table.c" "radio/rx_recalibration.c" "radio/rx_calibration_state.c"
-         "scan/scan_dsp.c" "scan/pss.c" "scan/sss.c" "scan/synth.c" "scan/sib.c" "scan/spur.c" "engine.c"
+         "scan/scan_dsp.c" "scan/pss.c" "scan/sss.c" "scan/synth.c" "scan/sib.c" "scan/spur.c" "scan/dump.c"
+         "engine.c"
     INCLUDE_DIRS "include"
     PRIV_INCLUDE_DIRS "radio" "scan"
     LDFRAGMENTS "linker.lf"

@@ -29,6 +29,8 @@ enum { LTE_LOG_ERROR, LTE_LOG_WARNING, LTE_LOG_INFO, LTE_LOG_DEBUG };
 /* Called from the scan task. Set it before lte_engine_start(). */
 typedef void (*lte_log_fn)(int level, const char *message);
 void lte_engine_set_log(lte_log_fn sink);
+/* Diagnostic: print the captures of the first failed read on the console. Set it before lte_engine_start(). */
+void lte_engine_set_dump(bool enabled);
 
 /* Start the task. false: no memory, or already started. */
 bool lte_engine_start(const struct lte_carrier_config *carriers, int n, uint32_t scan_interval_ms,

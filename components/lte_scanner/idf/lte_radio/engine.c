@@ -14,6 +14,7 @@
 #include "lte_log.h"
 #include "esp_timer.h"
 
+#include "dump.h"
 #include "lte_radio.h"
 #include "s31_radio.h"
 #include "scan_dsp.h"
@@ -27,6 +28,7 @@ static uint32_t scan_interval_ms, retry_interval_ms;
 static QueueHandle_t results;
 static SemaphoreHandle_t released;
 static atomic_bool enabled = true, suspended, rescan_asked;
+static bool dump_wanted; /* one failed read per boot */
 
 #define BURSTS 40
 
@@ -44,6 +46,8 @@ void lte_log(int level, const char *fmt, ...)
 }
 
 void lte_engine_set_log(lte_log_fn sink) { log_sink = sink; }
+
+void lte_engine_set_dump(bool on) { dump_wanted = on; }
 
 long scan_now_us(void) { return (long)esp_timer_get_time(); }
 
@@ -141,6 +145,8 @@ static bool decode(int pci, int nrb, int pss_phase)
         return false;
     }
     lte_log(LTE_LOG_INFO, "reading PCI %d...", pci);
+    const bool recording = dump_wanted && dump_reset();
+    if (dump_wanted && !recording) lte_log(LTE_LOG_WARNING, "capture dump: out of PSRAM");
     const int64_t t0 = esp_timer_get_time();
     bool done = false;
     int64_t worst = 0;
@@ -155,6 +161,7 @@ static bool decode(int pci, int nrb, int pss_phase)
         unsigned us;
         const uint32_t *w = s31_radio_capture(20, &us);
         if (!w) continue;
+        if (recording) dump_add(w, SCAN_RAW_MAX, offset, called);
         const int64_t before = esp_timer_get_time();
         const enum sib_event ev = sib_feed(w, SCAN_RAW_MAX, offset, called);
         const int64_t spent = esp_timer_get_time() - before;
@@ -168,6 +175,16 @@ static bool decode(int pci, int nrb, int pss_phase)
         lte_log(LTE_LOG_INFO, "gave up on PCI %d: %d captures, %d SIB1 occasions, MIB %s", pci, s->captures, s->sib_captures,
                  s->ports ? "read" : "not read");
     lte_log(LTE_LOG_DEBUG, "longest burst processing %d ms", (int)(worst / 1000));
+    if (recording) {
+        if (!done && !halt()) {
+            lte_log(LTE_LOG_WARNING, "capture dump of PCI %d: a few minutes at 115200 baud, do not reset", pci);
+            vTaskDelay(pdMS_TO_TICKS(500)); /* let the log out first */
+            dump_print(pci, nrb, halt);
+            dump_wanted = false;
+        } else {
+            dump_free();
+        }
+    }
     scan_dsp_init(s31_radio_scratch()); /* the decoder borrowed the scan's work memory */
     return done;
 }

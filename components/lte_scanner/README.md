@@ -42,6 +42,7 @@ See `test_lte_scanner_ethernet.yaml` for a complete example with the four French
 | `carriers[].bandwidth` | required | `15MHz` or `20MHz`. |
 | `scan_interval` | `60s` | Pause between two passes over all carriers. |
 | `retry_interval` | `30min` | When cells that could not be read are tried again. |
+| `dump_failed_read` | `false` | Diagnostic: print the captures of the first failed read on the serial console. |
 
 A cell that has been read is not read again until the `rescan` button is pressed or the board restarts. One cell is read
 per carrier and per pass, strongest first.
@@ -108,6 +109,22 @@ sfr: lines 2625.000 MHz +19.6 dB, ...
 
 A strong line that stays at the same frequency and appears only with some part of the configuration (for example
 `ethernet:`) comes from the board itself, not from the network. Heights of a dB or two are ordinary noise.
+
+## Diagnostic: captures of a failed read
+
+`dump_failed_read: true` (default `false`) keeps in PSRAM the first 40 captures of each read (about 1.6 MB)
+and, the first time after boot that a read fails, prints them on the console so that the same decoder can be
+run on them on a PC. If the PC reads the cell, the captures are sound and the fault is in the processing on
+the chip; if it does not either, the captures themselves are bad.
+
+The dump is about 2.7 MB of `LTEDUMP` lines, and the scan pauses while it is printed: about 4 minutes at
+115200 baud, 30 seconds with `logger: baud_rate: 921600`. It goes to the serial console only, not to the
+API. Save the log to a file:
+
+```
+esphome logs your_config.yaml --device COM4 | Tee-Object dump.txt   # PowerShell
+esphome logs your_config.yaml --device /dev/ttyUSB0 | tee dump.txt  # Linux
+```
 
 ## License
 
