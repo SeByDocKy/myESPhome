@@ -267,6 +267,12 @@ static int track_offset(const struct burst *b)
         sum[bin] = cadd(sum[bin], cmulc(x, late));
         energy[bin] += 0.5f * (cpow2(x) + cpow2(late));
     }
+    /* A steady line (spur) repeats itself at any lag: its correlation is the same all over the slot, unlike a
+     * prefix's. Take that constant part away, or a strong line sets the offset. */
+    cf mean = {0, 0};
+    for (int bin = 0; bin < CP_BINS; bin++) mean = cadd(mean, sum[bin]);
+    mean = (cf){mean.re / CP_BINS, mean.im / CP_BINS};
+    for (int bin = 0; bin < CP_BINS; bin++) sum[bin] = (cf){sum[bin].re - mean.re, sum[bin].im - mean.im};
     cf best = {0, 0};
     float best_power = 0, best_energy = 1;
     int best_at = 0;
