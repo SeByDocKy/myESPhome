@@ -209,9 +209,11 @@ static void log_spurs(const char *name, unsigned lo_mhz)
 static void scan_carrier(int c)
 {
     static struct scan_table search, locked;
-    /* The LO 1.5 MHz under a 15 MHz carrier keeps the DC spike away. 20 MHz would not fit that way: there the
-     * LO sits on the carrier, whose middle subcarrier LTE leaves empty. */
-    const unsigned lo = (carriers[c].khz - (carriers[c].nrb == 100 ? 0 : 1500)) / 1000;
+    /* The search only needs the carrier's middle 1.08 MHz: the LO goes 1.5 to 2 MHz under the carrier, so
+     * that the DC spike and the receiver's low-frequency noise stay out of it. */
+    const unsigned lo = (carriers[c].khz - 1500) / 1000;
+    /* The decoder's LO: 20 MHz would not fit off centre, there it sits on the carrier. */
+    const unsigned decode_lo = carriers[c].nrb == 100 ? carriers[c].khz / 1000 : lo;
     const float offset = (float)(int)(carriers[c].khz - lo * 1000) * 1000.0f;
     int best_us[3] = {0};
     float power = 0;
@@ -246,6 +248,7 @@ static void scan_carrier(int c)
     for (int k = 0; k < candidates && !halt(); k++) {
         const int pci = cand[k].pci;
         if (read_ok[c][pci] || tries[c][pci] >= 2) continue;
+        s31_radio_tune(decode_lo);
         if (decode(pci, carriers[c].nrb, best_us[cand[k].root])) {
             const struct sib_info *s = sib_get();
             struct lte_result out = {.carrier = (uint8_t)c, .pci = (uint16_t)pci, .tac = (uint16_t)s->tac,
