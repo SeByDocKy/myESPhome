@@ -1,0 +1,301 @@
+substitutions:
+  name: daren_2packs
+
+esphome:
+  name: ${name}
+
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: esp-idf
+
+external_components:
+  - source: github://SeByDocKy/myESPhome@main
+    components: [daren, daren_bms]
+    refresh: 10s
+
+logger:
+  level: DEBUG
+api:
+ota:
+  - platform: esphome
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+uart:
+  id: uart_daren
+  tx_pin: GPIO17
+  rx_pin: GPIO18
+  baud_rate: 19200
+  rx_buffer_size: 512  # replies can reach 256 bytes
+
+daren:
+  id: daren_bus
+  uart_id: uart_daren
+  # flow_control_pin: GPIO16  # only for transceivers with DE/RE pins
+  response_timeout: 500ms
+
+daren_bms:
+  - id: pack1
+    daren_id: daren_bus
+    address: 0x01
+    update_interval: 5s
+    slow_update_interval: 60s
+    # swap_mosfet_bits: true  # if the charge/discharge MOSFET states are inverted
+  - id: pack2
+    daren_id: daren_bus
+    address: 0x02
+    update_interval: 5s
+    slow_update_interval: 60s
+    # swap_mosfet_bits: true  # if the charge/discharge MOSFET states are inverted
+
+sensor:
+  - platform: daren_bms
+    daren_bms_id: pack1
+    voltage:
+      name: ${name}_pack1_voltage
+    current:
+      name: ${name}_pack1_current
+    power:
+      name: ${name}_pack1_power
+    state_of_charge:
+      name: ${name}_pack1_state_of_charge
+    state_of_health:
+      name: ${name}_pack1_state_of_health
+    remaining_capacity:
+      name: ${name}_pack1_remaining_capacity
+    full_capacity:
+      name: ${name}_pack1_full_capacity
+    cycle_count:
+      name: ${name}_pack1_cycle_count
+    min_cell_voltage:
+      name: ${name}_pack1_min_cell_voltage
+    max_cell_voltage:
+      name: ${name}_pack1_max_cell_voltage
+    delta_cell_voltage:
+      name: ${name}_pack1_delta_cell_voltage
+    ambient_temperature:
+      name: ${name}_pack1_ambient_temperature
+    pack_temperature:
+      name: ${name}_pack1_pack_temperature
+    mos_temperature:
+      name: ${name}_pack1_mos_temperature
+    design_capacity:
+      name: ${name}_pack1_design_capacity
+    total_charge_capacity:
+      name: ${name}_pack1_total_charge_capacity
+    total_discharge_capacity:
+      name: ${name}_pack1_total_discharge_capacity
+    total_charge_energy:
+      name: ${name}_pack1_total_charge_energy
+    total_discharge_energy:
+      name: ${name}_pack1_total_discharge_energy
+    overcharge_protection_count:
+      name: ${name}_pack1_overcharge_protection_count
+    overdischarge_protection_count:
+      name: ${name}_pack1_overdischarge_protection_count
+    overcurrent_protection_count:
+      name: ${name}_pack1_overcurrent_protection_count
+    temperature_protection_count:
+      name: ${name}_pack1_temperature_protection_count
+    short_circuit_protection_count:
+      name: ${name}_pack1_short_circuit_protection_count
+    mos_temperature_protection_count:
+      name: ${name}_pack1_mos_temperature_protection_count
+    ambient_high_temperature_protection_count:
+      name: ${name}_pack1_ambient_high_temperature_protection_count
+    ambient_low_temperature_protection_count:
+      name: ${name}_pack1_ambient_low_temperature_protection_count
+    cell_voltage_1:
+      name: ${name}_pack1_cell_voltage_1
+    cell_voltage_2:
+      name: ${name}_pack1_cell_voltage_2
+    cell_voltage_3:
+      name: ${name}_pack1_cell_voltage_3
+    cell_voltage_4:
+      name: ${name}_pack1_cell_voltage_4
+    cell_voltage_5:
+      name: ${name}_pack1_cell_voltage_5
+    cell_voltage_6:
+      name: ${name}_pack1_cell_voltage_6
+    cell_voltage_7:
+      name: ${name}_pack1_cell_voltage_7
+    cell_voltage_8:
+      name: ${name}_pack1_cell_voltage_8
+    cell_voltage_9:
+      name: ${name}_pack1_cell_voltage_9
+    cell_voltage_10:
+      name: ${name}_pack1_cell_voltage_10
+    cell_voltage_11:
+      name: ${name}_pack1_cell_voltage_11
+    cell_voltage_12:
+      name: ${name}_pack1_cell_voltage_12
+    cell_voltage_13:
+      name: ${name}_pack1_cell_voltage_13
+    cell_voltage_14:
+      name: ${name}_pack1_cell_voltage_14
+    cell_voltage_15:
+      name: ${name}_pack1_cell_voltage_15
+    cell_voltage_16:
+      name: ${name}_pack1_cell_voltage_16
+    temperature_1:
+      name: ${name}_pack1_temperature_1
+    temperature_2:
+      name: ${name}_pack1_temperature_2
+    temperature_3:
+      name: ${name}_pack1_temperature_3
+    temperature_4:
+      name: ${name}_pack1_temperature_4
+  - platform: daren_bms
+    daren_bms_id: pack2
+    voltage:
+      name: ${name}_pack2_voltage
+    current:
+      name: ${name}_pack2_current
+    power:
+      name: ${name}_pack2_power
+    state_of_charge:
+      name: ${name}_pack2_state_of_charge
+    state_of_health:
+      name: ${name}_pack2_state_of_health
+    remaining_capacity:
+      name: ${name}_pack2_remaining_capacity
+    full_capacity:
+      name: ${name}_pack2_full_capacity
+    cycle_count:
+      name: ${name}_pack2_cycle_count
+    min_cell_voltage:
+      name: ${name}_pack2_min_cell_voltage
+    max_cell_voltage:
+      name: ${name}_pack2_max_cell_voltage
+    delta_cell_voltage:
+      name: ${name}_pack2_delta_cell_voltage
+    ambient_temperature:
+      name: ${name}_pack2_ambient_temperature
+    pack_temperature:
+      name: ${name}_pack2_pack_temperature
+    mos_temperature:
+      name: ${name}_pack2_mos_temperature
+    design_capacity:
+      name: ${name}_pack2_design_capacity
+    total_charge_capacity:
+      name: ${name}_pack2_total_charge_capacity
+    total_discharge_capacity:
+      name: ${name}_pack2_total_discharge_capacity
+    total_charge_energy:
+      name: ${name}_pack2_total_charge_energy
+    total_discharge_energy:
+      name: ${name}_pack2_total_discharge_energy
+    overcharge_protection_count:
+      name: ${name}_pack2_overcharge_protection_count
+    overdischarge_protection_count:
+      name: ${name}_pack2_overdischarge_protection_count
+    overcurrent_protection_count:
+      name: ${name}_pack2_overcurrent_protection_count
+    temperature_protection_count:
+      name: ${name}_pack2_temperature_protection_count
+    short_circuit_protection_count:
+      name: ${name}_pack2_short_circuit_protection_count
+    mos_temperature_protection_count:
+      name: ${name}_pack2_mos_temperature_protection_count
+    ambient_high_temperature_protection_count:
+      name: ${name}_pack2_ambient_high_temperature_protection_count
+    ambient_low_temperature_protection_count:
+      name: ${name}_pack2_ambient_low_temperature_protection_count
+    cell_voltage_1:
+      name: ${name}_pack2_cell_voltage_1
+    cell_voltage_2:
+      name: ${name}_pack2_cell_voltage_2
+    cell_voltage_3:
+      name: ${name}_pack2_cell_voltage_3
+    cell_voltage_4:
+      name: ${name}_pack2_cell_voltage_4
+    cell_voltage_5:
+      name: ${name}_pack2_cell_voltage_5
+    cell_voltage_6:
+      name: ${name}_pack2_cell_voltage_6
+    cell_voltage_7:
+      name: ${name}_pack2_cell_voltage_7
+    cell_voltage_8:
+      name: ${name}_pack2_cell_voltage_8
+    cell_voltage_9:
+      name: ${name}_pack2_cell_voltage_9
+    cell_voltage_10:
+      name: ${name}_pack2_cell_voltage_10
+    cell_voltage_11:
+      name: ${name}_pack2_cell_voltage_11
+    cell_voltage_12:
+      name: ${name}_pack2_cell_voltage_12
+    cell_voltage_13:
+      name: ${name}_pack2_cell_voltage_13
+    cell_voltage_14:
+      name: ${name}_pack2_cell_voltage_14
+    cell_voltage_15:
+      name: ${name}_pack2_cell_voltage_15
+    cell_voltage_16:
+      name: ${name}_pack2_cell_voltage_16
+    temperature_1:
+      name: ${name}_pack2_temperature_1
+    temperature_2:
+      name: ${name}_pack2_temperature_2
+    temperature_3:
+      name: ${name}_pack2_temperature_3
+    temperature_4:
+      name: ${name}_pack2_temperature_4
+
+binary_sensor:
+  - platform: daren_bms
+    daren_bms_id: pack1
+    online:
+      name: ${name}_pack1_online
+    charge_mosfet:
+      name: ${name}_pack1_charge_mosfet
+    discharge_mosfet:
+      name: ${name}_pack1_discharge_mosfet
+    balancing:
+      name: ${name}_pack1_balancing
+    protection:
+      name: ${name}_pack1_protection
+    alarm:
+      name: ${name}_pack1_alarm
+  - platform: daren_bms
+    daren_bms_id: pack2
+    online:
+      name: ${name}_pack2_online
+    charge_mosfet:
+      name: ${name}_pack2_charge_mosfet
+    discharge_mosfet:
+      name: ${name}_pack2_discharge_mosfet
+    balancing:
+      name: ${name}_pack2_balancing
+    protection:
+      name: ${name}_pack2_protection
+    alarm:
+      name: ${name}_pack2_alarm
+
+text_sensor:
+  - platform: daren_bms
+    daren_bms_id: pack1
+    serial_number:
+      name: ${name}_pack1_serial_number
+    software_version:
+      name: ${name}_pack1_software_version
+    model:
+      name: ${name}_pack1_model
+    alarms:
+      name: ${name}_pack1_alarms
+    balancing_cells:
+      name: ${name}_pack1_balancing_cells
+  - platform: daren_bms
+    daren_bms_id: pack2
+    serial_number:
+      name: ${name}_pack2_serial_number
+    software_version:
+      name: ${name}_pack2_software_version
+    model:
+      name: ${name}_pack2_model
+    alarms:
+      name: ${name}_pack2_alarms
+    balancing_cells:
+      name: ${name}_pack2_balancing_cells

@@ -1,0 +1,173 @@
+substitutions:
+  name: daren
+
+esphome:
+  name: ${name}
+
+esp32:
+  board: esp32-s3-devkitc-1
+  framework:
+    type: esp-idf
+
+external_components:
+  - source: github://SeByDocKy/myESPhome@main
+    components: [daren, daren_bms]
+    refresh: 10s
+
+logger:
+  level: DEBUG
+api:
+ota:
+  - platform: esphome
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+uart:
+  id: uart_daren
+  tx_pin: GPIO17
+  rx_pin: GPIO18
+  baud_rate: 19200
+  rx_buffer_size: 512  # replies can reach 256 bytes
+
+daren:
+  id: daren_bus
+  uart_id: uart_daren
+  # flow_control_pin: GPIO16  # only for transceivers with DE/RE pins
+  response_timeout: 500ms
+
+daren_bms:
+  - id: pack1
+    daren_id: daren_bus
+    address: 0x01
+    update_interval: 5s
+    slow_update_interval: 60s
+    # swap_mosfet_bits: true  # if the charge/discharge MOSFET states are inverted
+
+sensor:
+  - platform: daren_bms
+    daren_bms_id: pack1
+    voltage:
+      name: ${name}_voltage
+    current:
+      name: ${name}_current
+    power:
+      name: ${name}_power
+    state_of_charge:
+      name: ${name}_state_of_charge
+    state_of_health:
+      name: ${name}_state_of_health
+    remaining_capacity:
+      name: ${name}_remaining_capacity
+    full_capacity:
+      name: ${name}_full_capacity
+    cycle_count:
+      name: ${name}_cycle_count
+    min_cell_voltage:
+      name: ${name}_min_cell_voltage
+    max_cell_voltage:
+      name: ${name}_max_cell_voltage
+    delta_cell_voltage:
+      name: ${name}_delta_cell_voltage
+    ambient_temperature:
+      name: ${name}_ambient_temperature
+    pack_temperature:
+      name: ${name}_pack_temperature
+    mos_temperature:
+      name: ${name}_mos_temperature
+    design_capacity:
+      name: ${name}_design_capacity
+    total_charge_capacity:
+      name: ${name}_total_charge_capacity
+    total_discharge_capacity:
+      name: ${name}_total_discharge_capacity
+    total_charge_energy:
+      name: ${name}_total_charge_energy
+    total_discharge_energy:
+      name: ${name}_total_discharge_energy
+    overcharge_protection_count:
+      name: ${name}_overcharge_protection_count
+    overdischarge_protection_count:
+      name: ${name}_overdischarge_protection_count
+    overcurrent_protection_count:
+      name: ${name}_overcurrent_protection_count
+    temperature_protection_count:
+      name: ${name}_temperature_protection_count
+    short_circuit_protection_count:
+      name: ${name}_short_circuit_protection_count
+    mos_temperature_protection_count:
+      name: ${name}_mos_temperature_protection_count
+    ambient_high_temperature_protection_count:
+      name: ${name}_ambient_high_temperature_protection_count
+    ambient_low_temperature_protection_count:
+      name: ${name}_ambient_low_temperature_protection_count
+    cell_voltage_1:
+      name: ${name}_cell_voltage_1
+    cell_voltage_2:
+      name: ${name}_cell_voltage_2
+    cell_voltage_3:
+      name: ${name}_cell_voltage_3
+    cell_voltage_4:
+      name: ${name}_cell_voltage_4
+    cell_voltage_5:
+      name: ${name}_cell_voltage_5
+    cell_voltage_6:
+      name: ${name}_cell_voltage_6
+    cell_voltage_7:
+      name: ${name}_cell_voltage_7
+    cell_voltage_8:
+      name: ${name}_cell_voltage_8
+    cell_voltage_9:
+      name: ${name}_cell_voltage_9
+    cell_voltage_10:
+      name: ${name}_cell_voltage_10
+    cell_voltage_11:
+      name: ${name}_cell_voltage_11
+    cell_voltage_12:
+      name: ${name}_cell_voltage_12
+    cell_voltage_13:
+      name: ${name}_cell_voltage_13
+    cell_voltage_14:
+      name: ${name}_cell_voltage_14
+    cell_voltage_15:
+      name: ${name}_cell_voltage_15
+    cell_voltage_16:
+      name: ${name}_cell_voltage_16
+    temperature_1:
+      name: ${name}_temperature_1
+    temperature_2:
+      name: ${name}_temperature_2
+    temperature_3:
+      name: ${name}_temperature_3
+    temperature_4:
+      name: ${name}_temperature_4
+
+binary_sensor:
+  - platform: daren_bms
+    daren_bms_id: pack1
+    online:
+      name: ${name}_online
+    charge_mosfet:
+      name: ${name}_charge_mosfet
+    discharge_mosfet:
+      name: ${name}_discharge_mosfet
+    balancing:
+      name: ${name}_balancing
+    protection:
+      name: ${name}_protection
+    alarm:
+      name: ${name}_alarm
+
+text_sensor:
+  - platform: daren_bms
+    daren_bms_id: pack1
+    serial_number:
+      name: ${name}_serial_number
+    software_version:
+      name: ${name}_software_version
+    model:
+      name: ${name}_model
+    alarms:
+      name: ${name}_alarms
+    balancing_cells:
+      name: ${name}_balancing_cells
