@@ -55,7 +55,7 @@ failed read.
 Both come from the cell's reference signals, right after its MIB. Each pass also measures again the strongest cell of a
 carrier when it is already known, and publishes it: the carrier's entities then show the cell received best at that
 moment. The receiver's automatic gain is replaced by the fixed `measurement_gain` for these few captures, so that levels
-compare from one pass to the next. When a measurement fails (MIB not read in 10 s, or too few usable captures), the log
+compare from one pass to the next. When a measurement fails (MIB not read in 20 s, or too few usable captures), the log
 says so and the entities keep their previous values. The log line `PCI ...: signal ... dB` also gives the share of
 clipped samples: if it is not close to zero, lower `measurement_gain`.
 

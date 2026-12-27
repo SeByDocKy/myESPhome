@@ -159,7 +159,7 @@ static void add_candidate(struct candidate *c, int *n, int pci, int root, float 
 #define MEASURE_BURSTS 8 /* averaged */
 #define MEASURE_TRIES 16
 #define MEASURE_MIN 3
-#define MEASURE_MIB_S 10 /* a cell already known is only measured if its MIB comes this fast */
+#define MEASURE_MIB_S 20 /* a cell already known is only measured if its MIB comes this fast */
 
 static int measure_gain = 60;
 
