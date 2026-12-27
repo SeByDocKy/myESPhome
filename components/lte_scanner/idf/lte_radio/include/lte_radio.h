@@ -44,10 +44,16 @@ void lte_engine_set_measure_gain(int index);
 /* How long to wait for the MIB of an already known cell before giving up on measuring it. */
 void lte_engine_set_measure_timeout(int seconds);
 
+/* What an earlier boot learned. Set them before lte_engine_start(). The crystal's error (measured offset over carrier
+ * frequency, 0: unknown), and
+ * cells already read (carrier, pci, identity, signal_db and snr_db NAN): they are not read again, and are reported
+ * by lte_engine_poll() once detected. */
+void lte_engine_set_board_error(float error);
+void lte_engine_add_known(const struct lte_result *cell);
 /* Start the task. false: no memory, or already started. */
 bool lte_engine_start(const struct lte_carrier_config *carriers, int n, uint32_t scan_interval_ms,
                       uint32_t retry_interval_ms);
-/* A cell read since the last call. */
+/* A cell read, or detected again, since the last call. */
 bool lte_engine_poll(struct lte_result *out);
 void lte_engine_set_enabled(bool enabled);
 /* Release the radio (Wi-Fi driver stopped) and wait for it, up to timeout_ms; and take it back. */

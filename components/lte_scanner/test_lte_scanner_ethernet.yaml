@@ -77,6 +77,11 @@ lte_scanner:
   id: lte
   scan_interval: 60s       # pause between two passes over the carriers
   retry_interval: 30min    # try again the cells that could not be read
+  detection_timeout: 15min # "detected" turns off when no cell of the carrier was seen for this long
+  on_cell:                 # the cell shown by a carrier has changed
+    - logger.log:
+        format: "%s: cell %u of %s (was %u)"
+        args: [carrier.c_str(), "(unsigned) cell_id", operator_code.c_str(), "(unsigned) previous_cell_id"]
   carriers:
     - id: sfr
       frequency: 2627.5MHz
@@ -125,10 +130,34 @@ text_sensor:
     cells:
       name: ${name}_cells                 # summary of every cell read
 
+binary_sensor:
+  - platform: lte_scanner
+    lte_scanner_id: lte
+    carrier_id: sfr
+    detected:
+      name: ${name}_sfr_detected
+  - platform: lte_scanner
+    lte_scanner_id: lte
+    carrier_id: bouygues
+    detected:
+      name: ${name}_bouygues_detected
+  - platform: lte_scanner
+    lte_scanner_id: lte
+    carrier_id: orange
+    detected:
+      name: ${name}_orange_detected
+  - platform: lte_scanner
+    lte_scanner_id: lte
+    carrier_id: free_mobile
+    detected:
+      name: ${name}_free_detected
+
 sensor:
   - platform: lte_scanner
     lte_scanner_id: lte
     carrier_id: sfr
+    last_seen_age:
+      name: ${name}_sfr_last_seen_age
     tracking_area_code:
       name: ${name}_sfr_tac
     enb_id:
@@ -148,6 +177,8 @@ sensor:
   - platform: lte_scanner
     lte_scanner_id: lte
     carrier_id: bouygues
+    last_seen_age:
+      name: ${name}_bouygues_last_seen_age
     tracking_area_code:
       name: ${name}_bouygues_tac
     enb_id:
@@ -167,6 +198,8 @@ sensor:
   - platform: lte_scanner
     lte_scanner_id: lte
     carrier_id: orange
+    last_seen_age:
+      name: ${name}_orange_last_seen_age
     tracking_area_code:
       name: ${name}_orange_tac
     enb_id:
@@ -186,6 +219,8 @@ sensor:
   - platform: lte_scanner
     lte_scanner_id: lte
     carrier_id: free_mobile
+    last_seen_age:
+      name: ${name}_free_last_seen_age
     tracking_area_code:
       name: ${name}_free_tac
     enb_id:

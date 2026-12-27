@@ -102,7 +102,7 @@ static bool breathe(void)
 }
 
 static int64_t peak_time[3]; /* when the capture that set best_us[r] was asked for */
-static float board_ppm;      /* the crystal's error as last measured, x 1e-6; 0: not yet */
+static float board_ppm;      /* the crystal's error as last measured, offset over carrier; 0: not yet */
 
 /* BURSTS captures into t: stepped through the period (lock_us < 0) or all at the same instant of it.
  * best_us[r]: the instant (mod 5000) of root r's strongest PSS. record: keep them for dump_print();
@@ -267,7 +267,14 @@ static bool decode(int pci, int nrb, int pss_phase, int64_t phase_time, double c
 }
 
 static uint8_t tries[LTE_MAX_CARRIERS][504]; /* 2: not to be read again */
-static bool read_ok[LTE_MAX_CARRIERS][504];
+/* Passes over a carrier since one of its cells was last reported. From HUNT_AFTER on, the search is as thorough
+ * as on a carrier with nothing read: a weak cell, once read, would otherwise rarely show again. */
+#define HUNT_AFTER 2
+static uint8_t misses[LTE_MAX_CARRIERS];
+/* One table for both, internal RAM is scarce. CONFIRMED: seen with its MIB since this boot. */
+#define READ 1
+#define CONFIRMED 2
+static uint8_t read_ok[LTE_MAX_CARRIERS][504];
 #define KNOWN_MAX 32
 static struct lte_result *known; /* what was read, to publish again with a fresh measurement; in PSRAM */
 static int known_n;
@@ -277,6 +284,22 @@ static struct lte_result *find_known(int c, int pci)
     for (int k = 0; k < known_n; k++)
         if (known[k].carrier == c && known[k].pci == pci) return &known[k];
     return NULL;
+}
+
+static bool remember(const struct lte_result *cell)
+{
+    if (!known) known = heap_caps_malloc(KNOWN_MAX * sizeof(*known), MALLOC_CAP_SPIRAM);
+    if (!known || known_n >= KNOWN_MAX) return false;
+    known[known_n++] = *cell;
+    return true;
+}
+
+void lte_engine_set_board_error(float error) { board_ppm = error; }
+
+void lte_engine_add_known(const struct lte_result *cell)
+{
+    if (cell->carrier < LTE_MAX_CARRIERS && cell->pci < 504 && !read_ok[cell->carrier][cell->pci] && remember(cell))
+        read_ok[cell->carrier][cell->pci] = READ;
 }
 
 static bool any_read(int c)
@@ -329,8 +352,10 @@ static void scan_carrier(int c)
     /* A carrier with no cell read yet gets every chance: aim at its best signal even below the threshold,
      * average all three roots, and try one candidate after the other. */
     const bool unread = !any_read(c);
+    const bool hunt = unread || misses[c] >= HUNT_AFTER;
+    if (misses[c] < HUNT_AFTER) misses[c]++; /* cleared below when a cell is reported */
     int faint = -1;
-    if (unread && search.pss_metric[0] < LOCK_MIN_PSS && search.pss_metric[1] < LOCK_MIN_PSS &&
+    if (hunt && search.pss_metric[0] < LOCK_MIN_PSS && search.pss_metric[1] < LOCK_MIN_PSS &&
         search.pss_metric[2] < LOCK_MIN_PSS) {
         for (int r = 0; r < 3; r++)
             if (search.pss_metric[r] > 0 && (faint < 0 || search.pss_metric[r] > search.pss_metric[faint])) faint = r;
@@ -362,7 +387,7 @@ static void scan_carrier(int c)
         /* Averaging: for this root, and on an unread carrier for those that will not be aimed at themselves
          * (cells of one site share their timing). */
         for (int q = 0; q < 3 && !n && deeper && !halt(); q++) {
-            if (q != r && (!unread || search.pss_metric[q] >= LOCK_MIN_PSS)) continue;
+            if (q != r && (!hunt || search.pss_metric[q] >= LOCK_MIN_PSS)) continue;
             struct deep_hit hit;
             if (!deep_find(deep, q, &hit)) continue;
             lte_log(LTE_LOG_DEBUG, "%s: PCI %d found by averaging (%.1f, next %.1f)", carriers[c].name, hit.pci,
@@ -401,36 +426,40 @@ static void scan_carrier(int c)
             out.tac = (uint16_t)s->tac, out.cell_id = s->cell_id, out.cfo_hz = s->cfo_hz;
             memcpy(out.mcc, s->mcc[0], 4);
             memcpy(out.mnc, s->mnc[0], 4);
-            read_ok[c][pci] = true;
+            read_ok[c][pci] = READ | CONFIRMED;
             read_now = pci;
-            if (!known) known = heap_caps_malloc(KNOWN_MAX * sizeof(*known), MALLOC_CAP_SPIRAM);
-            if (known && known_n < KNOWN_MAX) known[known_n++] = out;
+            remember(&out);
+            misses[c] = 0;
             lte_log(LTE_LOG_INFO, "%s PCI %d: %s-%s TAC %u cell %u", carriers[c].name, pci, out.mcc, out.mnc,
                      (unsigned)out.tac, (unsigned)out.cell_id);
-            xQueueSend(results, &out, 0);
+            if (!atomic_load(&rescan_asked)) xQueueSend(results, &out, 0);
         } else if (!halt()) {
             tries[c][pci]++;
             if (unread) continue;
         }
         break;
     }
-    /* The strongest cell of this pass, if it was already known: measure it again and publish it, so that the
+    /* The strongest cell of this pass, if it was already known: measure it again and report it, so that the
      * carrier's entities show what is received now. */
     for (int k = 0; k < candidates && !halt(); k++) {
         const int pci = cand[k].pci;
         if (!read_ok[c][pci]) continue;
         struct lte_result *cell = find_known(c, pci);
-        if (!cell || pci == read_now) break;
+        if (!cell) break;
+        if (pci == read_now) break;
         s31_radio_tune(decode_lo);
         const int r = cand[k].root;
         struct lte_result out = *cell;
         out.score = cand[k].score > 0 ? cand[k].score : 0;
-        if (decode(pci, carriers[c].nrb, best_us[r], phase_time[r], carriers[c].khz * 1000.0, true, &out) &&
-            !isnan(out.signal_db)) {
-            out.cfo_hz = sib_get()->cfo_hz;
-            *cell = out;
-            xQueueSend(results, &out, 0);
-        }
+        const bool mib = decode(pci, carriers[c].nrb, best_us[r], phase_time[r], carriers[c].khz * 1000.0, true, &out);
+        /* A cell only remembered from an earlier boot is reported once its MIB has confirmed it. */
+        if (halt() || (!mib && isnan(cell->signal_db) && !(read_ok[c][pci] & CONFIRMED))) break;
+        if (mib) out.cfo_hz = sib_get()->cfo_hz;
+        if (isnan(out.signal_db)) out.signal_db = cell->signal_db, out.snr_db = cell->snr_db;
+        read_ok[c][pci] |= CONFIRMED;
+        *cell = out;
+        misses[c] = 0;
+        xQueueSend(results, &out, 0);
         break;
     }
 }
@@ -459,6 +488,7 @@ static void task(void *arg)
         if (atomic_exchange(&rescan_asked, false)) {
             memset(tries, 0, sizeof(tries));
             memset(read_ok, 0, sizeof(read_ok));
+            memset(misses, 0, sizeof(misses));
             known_n = 0;
             c = 0;
         }
@@ -498,6 +528,7 @@ bool lte_engine_start(const struct lte_carrier_config *cfg, int n, uint32_t scan
     if (results || n < 1 || n > LTE_MAX_CARRIERS) return false;
     memcpy(carriers, cfg, n * sizeof(*cfg));
     n_carriers = n, scan_interval_ms = scan_ms, retry_interval_ms = retry_ms;
+    memset(misses, HUNT_AFTER, sizeof(misses)); /* nothing seen yet */
     results = xQueueCreate(16, sizeof(struct lte_result));
     released = xSemaphoreCreateBinary();
     if (!results || !released) return false;
@@ -521,4 +552,8 @@ void lte_engine_resume(void)
     atomic_store(&suspended, false);
 }
 
-void lte_engine_rescan(void) { atomic_store(&rescan_asked, true); }
+void lte_engine_rescan(void)
+{
+    atomic_store(&rescan_asked, true);
+    if (results) xQueueReset(results);
+}

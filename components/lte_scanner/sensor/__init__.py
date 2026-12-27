@@ -2,12 +2,14 @@ import esphome.codegen as cg
 from esphome.components import sensor
 import esphome.config_validation as cv
 from esphome.const import (
+    DEVICE_CLASS_DURATION,
     DEVICE_CLASS_FREQUENCY,
     DEVICE_CLASS_SIGNAL_STRENGTH,
     ENTITY_CATEGORY_DIAGNOSTIC,
     STATE_CLASS_MEASUREMENT,
     UNIT_DECIBEL,
     UNIT_HERTZ,
+    UNIT_MINUTE,
 )
 
 from .. import CONF_CARRIER_ID, CONF_LTE_SCANNER_ID, LteCarrier, LteScanner
@@ -32,6 +34,14 @@ TYPES = {
         accuracy_decimals=1,
         device_class=DEVICE_CLASS_SIGNAL_STRENGTH,
         state_class=STATE_CLASS_MEASUREMENT,
+    ),
+    "last_seen_age": sensor.sensor_schema(
+        unit_of_measurement=UNIT_MINUTE,
+        icon="mdi:timer-outline",
+        accuracy_decimals=0,
+        device_class=DEVICE_CLASS_DURATION,
+        state_class=STATE_CLASS_MEASUREMENT,
+        entity_category=ENTITY_CATEGORY_DIAGNOSTIC,
     ),
     "detection_score": sensor.sensor_schema(
         icon="mdi:signal",
