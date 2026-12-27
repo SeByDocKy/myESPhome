@@ -41,6 +41,33 @@ text_sensor:
 | `slow_update_interval` | time | `60s` | Totals and counters period. They are requested on an `update_interval` tick |
 | `swap_mosfet_bits` | boolean | `false` | Swap the charge / discharge MOSFET bits |
 
+## RJ45 pinout
+
+RS485 port of the pack (8P8C socket). Front view of the socket, latch notch at the bottom:
+
+```
+   +-------------------------+
+   |  1  2  3  4  5  6  7  8 |
+   |  B  G  B  H  L  G  A  - |
+   +----------+   +----------+
+              +---+
+   B = RS485 B    A = RS485 A    G = GND    H = CAN H    L = CAN L
+```
+
+| RJ45 pin | Signal | T568B wire colour | Connect to the RS485 transceiver |
+|---|---|---|---|
+| 1 | RS485 B | white / orange | B (pin 1 or 3) |
+| 2 | GND | orange | GND (pin 2 or 6, recommended) |
+| 3 | RS485 B | white / green | B (pin 1 or 3) |
+| 4 | CAN H | blue | do not connect |
+| 5 | CAN L | white / blue | do not connect |
+| 6 | GND | green | GND (pin 2 or 6, recommended) |
+| 7 | RS485 A | white / brown | **A** |
+| 8 | not connected | brown | – |
+
+Source: manufacturer manuals of DR-type packs. Pinouts vary between pack brands: check with a multimeter
+before connecting. The wire colours only apply to a cable wired to T568B. Do not use the RS232 port.
+
 ## Entities
 
 ### Sensors
