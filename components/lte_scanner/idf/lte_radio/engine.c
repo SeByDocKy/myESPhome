@@ -161,7 +161,7 @@ static void add_candidate(struct candidate *c, int *n, int pci, int root, float 
 #define MEASURE_MIN 3
 #define MEASURE_MIB_S 10 /* a cell already known is only measured if its MIB comes this fast */
 
-static int measure_gain = 40;
+static int measure_gain = 60;
 
 void lte_engine_set_measure_gain(int index) { measure_gain = index; }
 
@@ -243,6 +243,8 @@ static bool decode(int pci, int nrb, int pss_phase, int64_t phase_time, double c
     }
     const struct sib_info *s = sib_get();
     if (done && !halt()) measure(pci, pss_phase, out);
+    if (!done && mib_only && !halt())
+        lte_log(LTE_LOG_DEBUG, "PCI %d: signal not measured (MIB not read in %d s)", pci, MEASURE_MIB_S);
     if (!done && !mib_only)
         lte_log(LTE_LOG_INFO, "gave up on PCI %d: %d captures, %d SIB1 occasions, MIB %s", pci, s->captures, s->sib_captures,
                  s->ports ? "read" : "not read");

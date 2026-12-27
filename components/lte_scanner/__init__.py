@@ -52,7 +52,7 @@ CONFIG_SCHEMA = cv.All(
             cv.Required(CONF_CARRIERS): cv.All(cv.ensure_list(CARRIER_SCHEMA), cv.Length(min=1, max=8)),
             cv.Optional(CONF_SCAN_INTERVAL, default="60s"): cv.positive_time_period_milliseconds,
             cv.Optional(CONF_RETRY_INTERVAL, default="30min"): cv.positive_time_period_milliseconds,
-            cv.Optional(CONF_MEASUREMENT_GAIN, default=40): cv.int_range(min=0, max=79),
+            cv.Optional(CONF_MEASUREMENT_GAIN, default=60): cv.int_range(min=0, max=79),
             cv.Optional(CONF_DUMP_FAILED_READ, default=False): cv.boolean,
             cv.Optional(CONF_DUMP_EMPTY_SEARCH, default=False): cv.boolean,
         }

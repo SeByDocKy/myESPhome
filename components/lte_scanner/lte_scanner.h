@@ -81,7 +81,7 @@ class LteScanner : public Component {
   uint32_t scan_interval_{60000};
   uint32_t retry_interval_{1800000};
   bool suspended_{false};
-  uint8_t measurement_gain_{40};
+  uint8_t measurement_gain_{60};
   bool dump_failed_read_{false};
   bool dump_empty_search_{false};
 };

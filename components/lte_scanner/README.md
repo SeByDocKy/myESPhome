@@ -43,7 +43,7 @@ See `test_lte_scanner_ethernet.yaml` for a complete example with the four French
 | `scan_interval` | `60s` | Pause between two passes over all carriers. |
 | `retry_interval` | `30min` | When cells that could not be read are tried again. |
 | `dump_failed_read` | `false` | Diagnostic: print the captures of the first read that gets the MIB and not the SIB1. |
-| `measurement_gain` | `40` | Receive gain (index into the radio's gain table, 0 to 79, not dB) used to measure signal strength. |
+| `measurement_gain` | `60` | Receive gain (index into the radio's gain table, 0 to 79, not dB) used to measure signal strength. |
 | `dump_empty_search` | `false` | Diagnostic: print the captures of searches that lock on a signal but find no cell. |
 
 A cell that has been read is not read again until the `rescan` button is pressed or the board restarts. One cell is read
@@ -52,11 +52,12 @@ failed read.
 
 ## Signal strength and SNR
 
-Both come from the cell's reference signals, right after its MIB. Each pass also measures again the strongest cell of
-a carrier when it is already known, and publishes it: the carrier's entities then show the cell received best at that
-moment. The receiver's automatic gain is replaced by the fixed `measurement_gain` for these few captures, so that
-levels compare from one pass to the next. The log line `PCI ...: signal ... dB` also gives the share of clipped
-samples: if it is not close to zero, lower `measurement_gain`.
+Both come from the cell's reference signals, right after its MIB. Each pass also measures again the strongest cell of a
+carrier when it is already known, and publishes it: the carrier's entities then show the cell received best at that
+moment. The receiver's automatic gain is replaced by the fixed `measurement_gain` for these few captures, so that levels
+compare from one pass to the next. When a measurement fails (MIB not read in 10 s, or too few usable captures), the log
+says so and the entities keep their previous values. The log line `PCI ...: signal ... dB` also gives the share of
+clipped samples: if it is not close to zero, lower `measurement_gain`.
 
 ## Weak cells
 
@@ -91,7 +92,7 @@ Carrier entities take `lte_scanner_id` and `carrier_id`, and show the last cell 
 | `sector_id` | Sector within the eNodeB |
 | `pci` | Physical cell identity |
 | `signal_strength` | Power of the cell's reference signals, in dB relative to the receiver's full scale at `measurement_gain`. It is not dBm: use it to compare cells, antenna positions and changes over time on one board. |
-| `snr` | Reference signal over noise and interference, in dB. It does not depend on the gain. |
+| `snr` | Reference signal over noise and interference, in dB. It hardly depends on the gain as long as the gain is high enough; too low a gain lowers it. |
 | `detection_score` | Cell detection score (diagnostic). It is not a signal strength. |
 | `frequency_offset` | Carrier frequency offset in Hz measured while reading the cell (diagnostic). Updated each time a cell is read or measured. |
 
