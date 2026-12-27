@@ -46,6 +46,10 @@ void LteCarrier::publish(const lte_result &result) {
     this->detection_score_sensor_->publish_state(result.score);
   if (this->frequency_offset_sensor_ != nullptr)
     this->frequency_offset_sensor_->publish_state(result.cfo_hz);
+  if (this->signal_strength_sensor_ != nullptr)
+    this->signal_strength_sensor_->publish_state(result.signal_db);
+  if (this->snr_sensor_ != nullptr)
+    this->snr_sensor_->publish_state(result.snr_db);
 #endif
 #ifdef USE_TEXT_SENSOR
   if (this->operator_text_sensor_ != nullptr) {
@@ -70,6 +74,7 @@ void LteScanner::setup() {
     n++;
   }
   lte_engine_set_log(log_message);
+  lte_engine_set_measure_gain(this->measurement_gain_);
   lte_engine_set_dump(this->dump_failed_read_);
   lte_engine_set_search_dump(this->dump_empty_search_);
   if (!lte_engine_start(config, n, this->scan_interval_, this->retry_interval_)) {
@@ -140,9 +145,10 @@ void LteScanner::dump_config() {
   ESP_LOGCONFIG(TAG,
                 "LTE scanner (receive only):\n"
                 "  Scan interval: %u s\n"
-                "  Retry interval: %u s",
+                "  Retry interval: %u s\n"
+                "  Measurement gain: %u",
                 static_cast<unsigned>(this->scan_interval_ / 1000),
-                static_cast<unsigned>(this->retry_interval_ / 1000));
+                static_cast<unsigned>(this->retry_interval_ / 1000), this->measurement_gain_);
   for (auto *carrier : this->carriers_) {
     ESP_LOGCONFIG(TAG, "  Carrier %s: %u kHz, %u resource blocks", carrier->get_name(),
                   static_cast<unsigned>(carrier->get_khz()), carrier->get_nrb());

@@ -3,8 +3,10 @@ from esphome.components import sensor
 import esphome.config_validation as cv
 from esphome.const import (
     DEVICE_CLASS_FREQUENCY,
+    DEVICE_CLASS_SIGNAL_STRENGTH,
     ENTITY_CATEGORY_DIAGNOSTIC,
     STATE_CLASS_MEASUREMENT,
+    UNIT_DECIBEL,
     UNIT_HERTZ,
 )
 
@@ -17,6 +19,20 @@ TYPES = {
     "enb_id": sensor.sensor_schema(icon="mdi:radio-tower", accuracy_decimals=0),
     "sector_id": sensor.sensor_schema(icon="mdi:angle-acute", accuracy_decimals=0),
     "pci": sensor.sensor_schema(icon="mdi:identifier", accuracy_decimals=0),
+    "signal_strength": sensor.sensor_schema(
+        unit_of_measurement=UNIT_DECIBEL,
+        icon="mdi:signal-cellular-3",
+        accuracy_decimals=1,
+        device_class=DEVICE_CLASS_SIGNAL_STRENGTH,
+        state_class=STATE_CLASS_MEASUREMENT,
+    ),
+    "snr": sensor.sensor_schema(
+        unit_of_measurement=UNIT_DECIBEL,
+        icon="mdi:signal-variant",
+        accuracy_decimals=1,
+        device_class=DEVICE_CLASS_SIGNAL_STRENGTH,
+        state_class=STATE_CLASS_MEASUREMENT,
+    ),
     "detection_score": sensor.sensor_schema(
         icon="mdi:signal",
         accuracy_decimals=3,

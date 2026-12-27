@@ -45,4 +45,8 @@ enum sib_event sib_feed(const uint32_t *words, int n, int offset_us, int64_t cal
 /* When to ask for the next burst: the first suitable instant after now_us. pss_phase_us: the call time, modulo
  * 5000, at which a capture would start on the PSS. Sets *offset_us. */
 int64_t sib_next(int64_t now_us, int pss_phase_us, int *offset_us);
+/* After the MIB: the cell's reference signals in one burst, asked for like the others. *signal and *noise are
+ * the powers per resource element, linear, 1 being a full scale tone at the receiver gain of that burst.
+ * false: the MIB is not read yet, or the burst does not show the cell clearly. */
+bool sib_measure(const uint32_t *words, int n, int offset_us, int64_t call_us, float *signal, float *noise);
 const struct sib_info *sib_get(void);

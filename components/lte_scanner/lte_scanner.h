@@ -33,6 +33,8 @@ class LteCarrier {
   SUB_SENSOR(pci)
   SUB_SENSOR(detection_score)
   SUB_SENSOR(frequency_offset)
+  SUB_SENSOR(signal_strength)
+  SUB_SENSOR(snr)
 #endif
 #ifdef USE_TEXT_SENSOR
   SUB_TEXT_SENSOR(operator)
@@ -57,6 +59,7 @@ class LteScanner : public Component {
   void add_carrier(LteCarrier *carrier) { this->carriers_.push_back(carrier); }
   void set_scan_interval(uint32_t ms) { this->scan_interval_ = ms; }
   void set_retry_interval(uint32_t ms) { this->retry_interval_ = ms; }
+  void set_measurement_gain(uint8_t gain) { this->measurement_gain_ = gain; }
   void set_dump_failed_read(bool dump) { this->dump_failed_read_ = dump; }
   void set_dump_empty_search(bool dump) { this->dump_empty_search_ = dump; }
 
@@ -78,6 +81,7 @@ class LteScanner : public Component {
   uint32_t scan_interval_{60000};
   uint32_t retry_interval_{1800000};
   bool suspended_{false};
+  uint8_t measurement_gain_{40};
   bool dump_failed_read_{false};
   bool dump_empty_search_{false};
 };

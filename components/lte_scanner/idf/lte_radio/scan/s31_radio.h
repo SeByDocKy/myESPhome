@@ -5,6 +5,8 @@
 #include <stdint.h>
 
 void s31_radio_tune(unsigned mhz);
+/* A fixed receive gain (an index into the radio's gain table, not dB), so that levels compare; -1: the AGC. */
+void s31_radio_set_gain(int index);
 /* 16380 samples at 8 MS/s; NULL on a capture error. */
 const uint32_t *s31_radio_capture(int msps, unsigned *us); /* msps: 20 or 40; us: measured duration */
 /* 64 KB of the reserved RF SRAM that snapshots never use. */

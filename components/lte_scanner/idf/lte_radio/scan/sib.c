@@ -47,6 +47,7 @@ struct state {
     int alternate;
     int lag;             /* where the cell sits, samples after nominal */
     int shift_us;        /* correction of the caller's grid for clock drift */
+    float ref_signal, ref_noise; /* port 0 of the last channel(): raw powers per resource element */
     cf cp;               /* cyclic prefix correlation, summed over the bursts: its angle is the offset */
     int range, in_range; /* which of ranges[] is being tried, bursts spent there without the MIB */
     float near_hz;       /* the offset is taken nearest to this */
@@ -484,7 +485,7 @@ static bool channel(struct burst *b, float nv[4], float *slope)
     cf g[4][4][NT];
     int at[4][4], count[4] = {0};
     struct pilots p;
-    float num = 0, den = 0;
+    float num = 0, den = 0, raw = 0, res = 0;
     static const int all[6] = {0, 1, 4, 7, 8, 11};
     for (int port = 0; port < 4; port++) nv[port] = 0;
     for (int i = 0; i < 6; i++) {
@@ -493,7 +494,14 @@ static bool channel(struct burst *b, float nv[4], float *slope)
             if (!pilots_of(b, all[i], port, b->sf, &p)) continue;
             const int c = count[port]++;
             at[port][c] = all[i];
-            nv[port] += fit(&p, g[port][c]);
+            const float left = fit(&p, g[port][c]);
+            nv[port] += left;
+            if (!port) {
+                /* what the fit's few delays cannot explain is noise; they absorb NT / n of it themselves */
+                float power = 0;
+                for (int m = 0; m < p.n; m++) power += cpow2(p.h[m]) / p.n;
+                raw += power, res += left * p.n / (p.n - NT);
+            }
             if (!c) continue;
             cf dot = {0, 0};
             for (int t = 0; t < NT; t++) dot = cadd(dot, cmulc(g[port][c][t], g[port][0][t]));
@@ -509,6 +517,8 @@ static bool channel(struct burst *b, float nv[4], float *slope)
         } else nv[port] /= count[port];
     }
     *slope = den > 0 ? num / den : 0;
+    S->ref_noise = res / count[0];
+    S->ref_signal = raw / count[0] - S->ref_noise;
     for (int port = 0; port < 4; port++) {
         cf avg[NT] = {0};
         for (int c = 0; c < count[port]; c++) {
@@ -1136,49 +1146,37 @@ static int64_t half_of(int offset_us, int64_t call_us)
     return (d + (d >= 0 ? 2500 : -2500)) / 5000;
 }
 
-enum sib_event sib_feed(const uint32_t *words, int n, int offset_us, int64_t call_us)
+/* Where this burst holds the cell: fills b. 0: nothing to be seen, else how clear the pilots' echo is. */
+static float align(struct burst *b, const uint32_t *words, int n, int offset_us, int64_t call_us, int64_t half)
 {
-    if (!S) return SIB_NOTHING;
-    if (!S->have_ref) S->ref_us = call_us - offset_us, S->have_ref = 1;
-    S->info.captures++;
-    /* No MIB for this long: the offset may be a subcarrier away (a warm crystal is off by more than 7.5 kHz
-     * at 2.6 GHz). Start over in the next range. */
-    if (!S->mib && ++S->in_range > RANGE_BURSTS) {
-        S->range = (S->range + 1) % 3, S->in_range = 0;
-        S->near_hz = S->info.cfo_hz = ranges[S->range];
-        S->parity = -1, S->info.sf0_captures = 0, S->shift_us = 0, S->lag = 0;
-        memset(S->cir, 0, sizeof(S->cir));
-        clear_pbch();
-    }
-    const int64_t half = half_of(offset_us, call_us);
-    struct burst b = {.w = words, .n = n, .have = -1};
+    *b = (struct burst){.w = words, .n = n, .have = -1};
     float mi = 0, mq = 0;
     for (int i = 0; i < n; i++) {
         mi += (float)((int32_t)(words[i] << 22) >> 22);
         mq += (float)((int32_t)(words[i] << 12) >> 22);
     }
-    b.mean_i = mi / n, b.mean_q = mq / n;
+    b->mean_i = mi / n, b->mean_q = mq / n;
     const int nominal = (SIB_LEAD_US - offset_us) * 1536 / 100; /* units */
-    const int slot_bin = track_offset(&b);
+    const int slot_bin = track_offset(b);
     S->have_coarse = slot_bin >= 0;
     S->coarse = coarse_delay(slot_bin, nominal);
     const int centre = nominal + S->coarse; /* the echo is searched around this */
-    b.s0 = centre;
+    b->s0 = centre;
 
     /* Which subframe, and where exactly: the pilots' echo. */
     static float prof[CIR_LEN], other[CIR_LEN];
     int delay = 0, delay5 = 0;
     float sure;
     if (S->parity >= 0) {
-        b.sf = ((half - S->parity) & 1) ? 5 : 0;
-        sure = timing(&b, b.sf, prof, &delay);
+        b->sf = ((half - S->parity) & 1) ? 5 : 0;
+        sure = timing(b, b->sf, prof, &delay);
     } else {
-        sure = timing(&b, 0, prof, &delay);
-        const float sure5 = timing(&b, 5, other, &delay5);
-        b.sf = sure5 > sure ? 5 : 0;
+        sure = timing(b, 0, prof, &delay);
+        const float sure5 = timing(b, 5, other, &delay5);
+        b->sf = sure5 > sure ? 5 : 0;
         if (sure5 > sure) sure = sure5, delay = delay5, memcpy(prof, other, sizeof(prof));
     }
-    if (sure <= 0) return SIB_NOTHING;
+    if (sure <= 0) return 0;
     /* The accumulated profile says where the cell is, this burst's own where exactly: the capture's start
      * jitters by about a microsecond, more than the channel fit's delay window. */
     float peak = 0, sum = 0;
@@ -1194,10 +1192,44 @@ enum sib_event sib_feed(const uint32_t *words, int n, int offset_us, int64_t cal
         if (d >= 0 && d < CIR_LEN && prof[d] > top) top = prof[d], here = d;
     if (S->parity < 0) {
         /* sure of the subframe only with a clear echo */
-        if (sure < 4.0f && !(peak * CIR_LEN > 4.0f * sum)) return SIB_NOTHING;
+        if (sure < 4.0f && !(peak * CIR_LEN > 4.0f * sum)) return 0;
     }
-    b.s0 = centre + here + CIR_FROM - EARLY;
+    b->s0 = centre + here + CIR_FROM - EARLY;
     S->lag = S->coarse + best + CIR_FROM;
+    return sure;
+}
+
+bool sib_measure(const uint32_t *words, int n, int offset_us, int64_t call_us, float *signal, float *noise_power)
+{
+    if (!S || !S->mib) return false;
+    struct burst b;
+    if (align(&b, words, n, offset_us, call_us, half_of(offset_us, call_us)) < 4.0f) return false;
+    float nv[4], slope;
+    if (!channel(&b, nv, &slope) || S->ref_signal <= 0 || S->ref_noise <= 0) return false;
+    const float full = 512.0f * S->nfft; /* the FFT of a full scale tone */
+    *signal = S->ref_signal / (full * full);
+    *noise_power = S->ref_noise / (full * full);
+    return true;
+}
+
+enum sib_event sib_feed(const uint32_t *words, int n, int offset_us, int64_t call_us)
+{
+    if (!S) return SIB_NOTHING;
+    if (!S->have_ref) S->ref_us = call_us - offset_us, S->have_ref = 1;
+    S->info.captures++;
+    /* No MIB for this long: the offset may be a subcarrier away (a warm crystal is off by more than 7.5 kHz
+     * at 2.6 GHz). Start over in the next range. */
+    if (!S->mib && ++S->in_range > RANGE_BURSTS) {
+        S->range = (S->range + 1) % 3, S->in_range = 0;
+        S->near_hz = S->info.cfo_hz = ranges[S->range];
+        S->parity = -1, S->info.sf0_captures = 0, S->shift_us = 0, S->lag = 0;
+        memset(S->cir, 0, sizeof(S->cir));
+        clear_pbch();
+    }
+    const int64_t half = half_of(offset_us, call_us);
+    struct burst b;
+    const float sure = align(&b, words, n, offset_us, call_us, half);
+    if (sure <= 0) return SIB_NOTHING;
 
     if (!S->mib) {
         if (b.sf != 0) return SIB_NOTHING;

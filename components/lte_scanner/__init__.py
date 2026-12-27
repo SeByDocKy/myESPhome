@@ -26,6 +26,7 @@ CONF_SCAN_INTERVAL = "scan_interval"
 CONF_RETRY_INTERVAL = "retry_interval"
 CONF_DUMP_FAILED_READ = "dump_failed_read"
 CONF_DUMP_EMPTY_SEARCH = "dump_empty_search"
+CONF_MEASUREMENT_GAIN = "measurement_gain"
 
 lte_scanner_ns = cg.esphome_ns.namespace("lte_scanner")
 LteScanner = lte_scanner_ns.class_("LteScanner", cg.Component)
@@ -51,6 +52,7 @@ CONFIG_SCHEMA = cv.All(
             cv.Required(CONF_CARRIERS): cv.All(cv.ensure_list(CARRIER_SCHEMA), cv.Length(min=1, max=8)),
             cv.Optional(CONF_SCAN_INTERVAL, default="60s"): cv.positive_time_period_milliseconds,
             cv.Optional(CONF_RETRY_INTERVAL, default="30min"): cv.positive_time_period_milliseconds,
+            cv.Optional(CONF_MEASUREMENT_GAIN, default=40): cv.int_range(min=0, max=79),
             cv.Optional(CONF_DUMP_FAILED_READ, default=False): cv.boolean,
             cv.Optional(CONF_DUMP_EMPTY_SEARCH, default=False): cv.boolean,
         }
@@ -75,6 +77,7 @@ async def to_code(config):
     await cg.register_component(var, config)
     cg.add(var.set_scan_interval(config[CONF_SCAN_INTERVAL]))
     cg.add(var.set_retry_interval(config[CONF_RETRY_INTERVAL]))
+    cg.add(var.set_measurement_gain(config[CONF_MEASUREMENT_GAIN]))
     cg.add(var.set_dump_failed_read(config[CONF_DUMP_FAILED_READ]))
     cg.add(var.set_dump_empty_search(config[CONF_DUMP_EMPTY_SEARCH]))
     for conf in config[CONF_CARRIERS]:

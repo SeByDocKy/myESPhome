@@ -39,7 +39,7 @@ static portMUX_TYPE dump_mux = portMUX_INITIALIZER_UNLOCKED;
 static unsigned frequency_mhz = 2412;
 static unsigned reset_ctrl;
 static unsigned gain_max, gain_code = 40;
-static const bool hardware_agc = true;
+static bool hardware_agc = true;
 static unsigned gain_init, gain_threshold;
 static bool opened;
 extern void phy_pbus_workmode(void);
@@ -184,6 +184,13 @@ static void apply_gain(void) {
         REG_WRITE(0x2010713c, (gain_threshold & ~0x01fc0000u) | (gain_code << 18));
     }
     phy_force_rx_gain(!hardware_agc, hardware_agc ? 0 : gain_code);
+}
+
+/* index < 0: back to the hardware AGC */
+void s31_radio_set_gain(int index) {
+    hardware_agc = index < 0;
+    if (index >= 0) gain_code = opened && (unsigned)index > gain_max ? gain_max : (unsigned)index;
+    if (opened) apply_gain();
 }
 
 void s31_radio_tune(unsigned mhz) {

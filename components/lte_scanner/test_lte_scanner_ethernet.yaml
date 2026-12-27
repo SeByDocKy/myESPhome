@@ -137,6 +137,10 @@ sensor:
       name: ${name}_sfr_sector_id
     pci:
       name: ${name}_sfr_pci
+    signal_strength:
+      name: ${name}_sfr_signal_strength
+    snr:
+      name: ${name}_sfr_snr
     detection_score:
       name: ${name}_sfr_detection_score
     frequency_offset:
@@ -152,6 +156,10 @@ sensor:
       name: ${name}_bouygues_sector_id
     pci:
       name: ${name}_bouygues_pci
+    signal_strength:
+      name: ${name}_bouygues_signal_strength
+    snr:
+      name: ${name}_bouygues_snr
     detection_score:
       name: ${name}_bouygues_detection_score
     frequency_offset:
@@ -167,6 +175,10 @@ sensor:
       name: ${name}_orange_sector_id
     pci:
       name: ${name}_orange_pci
+    signal_strength:
+      name: ${name}_orange_signal_strength
+    snr:
+      name: ${name}_orange_snr
     detection_score:
       name: ${name}_orange_detection_score
     frequency_offset:
@@ -182,6 +194,10 @@ sensor:
       name: ${name}_free_sector_id
     pci:
       name: ${name}_free_pci
+    signal_strength:
+      name: ${name}_free_signal_strength
+    snr:
+      name: ${name}_free_snr
     detection_score:
       name: ${name}_free_detection_score
     frequency_offset:

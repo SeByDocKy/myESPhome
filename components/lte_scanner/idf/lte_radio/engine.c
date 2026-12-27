@@ -156,9 +156,56 @@ static void add_candidate(struct candidate *c, int *n, int pci, int root, float 
 #define DECODE_MIB_S 30 /* give up on a cell without its MIB after this long */
 #define DECODE_ALL_S 90 /* and without its SIB1 after this long */
 
-/* Read a cell's MIB and SIB1: who runs it, where it is. */
-static bool decode(int pci, int nrb, int pss_phase, int64_t phase_time, double carrier_hz)
+#define MEASURE_BURSTS 8 /* averaged */
+#define MEASURE_TRIES 16
+#define MEASURE_MIN 3
+#define MEASURE_MIB_S 10 /* a cell already known is only measured if its MIB comes this fast */
+
+static int measure_gain = 40;
+
+void lte_engine_set_measure_gain(int index) { measure_gain = index; }
+
+/* Right after the MIB, with the decoder still on the cell: its signal and SNR, at a fixed receive gain. */
+static void measure(int pci, int pss_phase, struct lte_result *out)
 {
+    float signal = 0, noise = 0;
+    int got = 0, clipped = 0, samples = 0;
+    s31_radio_set_gain(measure_gain);
+    for (int k = 0; k < MEASURE_TRIES && got < MEASURE_BURSTS && !halt(); k++) {
+        vTaskDelay(1);
+        int offset;
+        const int64_t at = sib_next(esp_timer_get_time(), pss_phase, &offset);
+        while (esp_timer_get_time() < at) {}
+        const int64_t called = esp_timer_get_time();
+        unsigned us;
+        const uint32_t *w = s31_radio_capture(20, &us);
+        if (!w) continue;
+        for (int m = 0; m < SCAN_RAW_MAX; m++) {
+            const int i = (int32_t)(w[m] << 22) >> 22, q = (int32_t)(w[m] << 12) >> 22;
+            clipped += i >= 511 || i <= -512 || q >= 511 || q <= -512;
+        }
+        samples += SCAN_RAW_MAX;
+        float s, n;
+        if (!sib_measure(w, SCAN_RAW_MAX, offset, called, &s, &n)) continue;
+        signal += s, noise += n, got++;
+    }
+    s31_radio_set_gain(-1);
+    if (got < MEASURE_MIN) {
+        lte_log(LTE_LOG_DEBUG, "PCI %d: signal not measured (%d usable bursts)", pci, got);
+        return;
+    }
+    out->signal_db = 10.0f * log10f(signal / got);
+    out->snr_db = 10.0f * log10f(signal / noise);
+    lte_log(LTE_LOG_DEBUG, "PCI %d: signal %.1f dB, SNR %.1f dB (%d bursts, gain %d, %.2f%% of samples clipped)", pci,
+             (double)out->signal_db, (double)out->snr_db, got, measure_gain, 100.0 * clipped / (samples ? samples : 1));
+}
+
+/* Read a cell's MIB and SIB1: who runs it, where it is. mib_only: a known cell, only to be measured. Fills
+ * signal_db and snr_db of *out. */
+static bool decode(int pci, int nrb, int pss_phase, int64_t phase_time, double carrier_hz, bool mib_only,
+                   struct lte_result *out)
+{
+    out->signal_db = out->snr_db = NAN;
     if (sib_begin(pci, nrb, s31_radio_scratch()) != 0) {
         lte_log(LTE_LOG_ERROR, "decoder: out of memory (free: %u internal, %u PSRAM)",
                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
@@ -166,15 +213,15 @@ static bool decode(int pci, int nrb, int pss_phase, int64_t phase_time, double c
         return false;
     }
     sib_expect(carrier_hz, phase_time, (float)(board_ppm * carrier_hz));
-    lte_log(LTE_LOG_INFO, "reading PCI %d...", pci);
-    const bool recording = dump_wanted && dump_reset();
-    if (dump_wanted && !recording) lte_log(LTE_LOG_WARNING, "capture dump: out of PSRAM");
+    lte_log(mib_only ? LTE_LOG_DEBUG : LTE_LOG_INFO, "%s PCI %d...", mib_only ? "measuring" : "reading", pci);
+    const bool recording = !mib_only && dump_wanted && dump_reset();
+    if (!mib_only && dump_wanted && !recording) lte_log(LTE_LOG_WARNING, "capture dump: out of PSRAM");
     const int64_t t0 = esp_timer_get_time();
     bool done = false;
     int64_t worst = 0;
     while (!done && !halt()) {
         const int seconds = (int)((esp_timer_get_time() - t0) / 1000000);
-        if (seconds >= (sib_get()->ports ? DECODE_ALL_S : DECODE_MIB_S)) break;
+        if (seconds >= (mib_only ? MEASURE_MIB_S : sib_get()->ports ? DECODE_ALL_S : DECODE_MIB_S)) break;
         vTaskDelay(1); /* a burst can take a second to process: let the idle task in */
         int offset;
         const int64_t at = sib_next(esp_timer_get_time(), pss_phase, &offset);
@@ -192,10 +239,11 @@ static bool decode(int pci, int nrb, int pss_phase, int64_t phase_time, double c
             board_ppm = (float)(sib_get()->cfo_hz / carrier_hz);
             lte_log(LTE_LOG_DEBUG, "MIB: %d resource blocks, %d antenna ports", sib_get()->nrb, sib_get()->ports);
         }
-        done = ev == SIB_GOT_SIB1;
+        done = ev == (mib_only ? SIB_GOT_MIB : SIB_GOT_SIB1);
     }
     const struct sib_info *s = sib_get();
-    if (!done)
+    if (done && !halt()) measure(pci, pss_phase, out);
+    if (!done && !mib_only)
         lte_log(LTE_LOG_INFO, "gave up on PCI %d: %d captures, %d SIB1 occasions, MIB %s", pci, s->captures, s->sib_captures,
                  s->ports ? "read" : "not read");
     lte_log(LTE_LOG_DEBUG, "carrier offset %+d Hz, longest burst processing %d ms", (int)s->cfo_hz,
@@ -217,6 +265,16 @@ static bool decode(int pci, int nrb, int pss_phase, int64_t phase_time, double c
 
 static uint8_t tries[LTE_MAX_CARRIERS][504]; /* 2: not to be read again */
 static bool read_ok[LTE_MAX_CARRIERS][504];
+#define KNOWN_MAX 32
+static struct lte_result known[KNOWN_MAX]; /* what was read, to publish again with a fresh measurement */
+static int known_n;
+
+static struct lte_result *find_known(int c, int pci)
+{
+    for (int k = 0; k < known_n; k++)
+        if (known[k].carrier == c && known[k].pci == pci) return &known[k];
+    return NULL;
+}
 
 static bool any_read(int c)
 {
@@ -327,25 +385,47 @@ static void scan_carrier(int c)
     lte_log(LTE_LOG_DEBUG, "memory: %u bytes of internal RAM free, %u of the scan task's stack never used",
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)uxTaskGetStackHighWaterMark(NULL));
     /* Strongest first. One cell per pass, but an unread carrier goes on until one is read. */
+    int read_now = -1;
     for (int k = 0; k < candidates && !halt(); k++) {
         const int pci = cand[k].pci;
         if (read_ok[c][pci] || tries[c][pci] >= 2) continue;
         s31_radio_tune(decode_lo);
         const int r = cand[k].root;
-        if (decode(pci, carriers[c].nrb, best_us[r], phase_time[r], carriers[c].khz * 1000.0)) {
+        struct lte_result out = {.carrier = (uint8_t)c, .pci = (uint16_t)pci,
+                                 .score = cand[k].score > 0 ? cand[k].score : 0};
+        if (decode(pci, carriers[c].nrb, best_us[r], phase_time[r], carriers[c].khz * 1000.0, false, &out)) {
             const struct sib_info *s = sib_get();
-            struct lte_result out = {.carrier = (uint8_t)c, .pci = (uint16_t)pci, .tac = (uint16_t)s->tac,
-                                     .cell_id = s->cell_id, .score = cand[k].score > 0 ? cand[k].score : 0,
-                                     .cfo_hz = s->cfo_hz};
+            out.tac = (uint16_t)s->tac, out.cell_id = s->cell_id, out.cfo_hz = s->cfo_hz;
             memcpy(out.mcc, s->mcc[0], 4);
             memcpy(out.mnc, s->mnc[0], 4);
             read_ok[c][pci] = true;
+            read_now = pci;
+            if (known_n < KNOWN_MAX) known[known_n++] = out;
             lte_log(LTE_LOG_INFO, "%s PCI %d: %s-%s TAC %u cell %u", carriers[c].name, pci, out.mcc, out.mnc,
                      (unsigned)out.tac, (unsigned)out.cell_id);
             xQueueSend(results, &out, 0);
         } else if (!halt()) {
             tries[c][pci]++;
             if (unread) continue;
+        }
+        break;
+    }
+    /* The strongest cell of this pass, if it was already known: measure it again and publish it, so that the
+     * carrier's entities show what is received now. */
+    for (int k = 0; k < candidates && !halt(); k++) {
+        const int pci = cand[k].pci;
+        if (!read_ok[c][pci]) continue;
+        struct lte_result *cell = find_known(c, pci);
+        if (!cell || pci == read_now) break;
+        s31_radio_tune(decode_lo);
+        const int r = cand[k].root;
+        struct lte_result out = *cell;
+        out.score = cand[k].score > 0 ? cand[k].score : 0;
+        if (decode(pci, carriers[c].nrb, best_us[r], phase_time[r], carriers[c].khz * 1000.0, true, &out) &&
+            !isnan(out.signal_db)) {
+            out.cfo_hz = sib_get()->cfo_hz;
+            *cell = out;
+            xQueueSend(results, &out, 0);
         }
         break;
     }
@@ -375,6 +455,7 @@ static void task(void *arg)
         if (atomic_exchange(&rescan_asked, false)) {
             memset(tries, 0, sizeof(tries));
             memset(read_ok, 0, sizeof(read_ok));
+            known_n = 0;
             c = 0;
         }
         if (!atomic_load(&enabled)) {

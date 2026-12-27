@@ -24,6 +24,9 @@ struct lte_result {
     char mcc[4], mnc[4];
     float score; /* SSS detection score */
     float cfo_hz; /* carrier offset measured while reading the cell */
+    /* Cell reference signals: power per resource element in dB below full scale at the measurement gain (not
+     * dBm), and over noise and interference. NAN: not measured. */
+    float signal_db, snr_db;
 };
 
 enum { LTE_LOG_ERROR, LTE_LOG_WARNING, LTE_LOG_INFO, LTE_LOG_DEBUG };
@@ -34,6 +37,10 @@ void lte_engine_set_log(lte_log_fn sink);
 void lte_engine_set_dump(bool enabled);
 /* Print the captures of each carrier's first search that locks on a signal but confirms no cell. */
 void lte_engine_set_search_dump(bool enabled);
+
+/* Receive gain used while measuring a cell's signal, an index into the radio's gain table. Set it before
+ * lte_engine_start(). */
+void lte_engine_set_measure_gain(int index);
 
 /* Start the task. false: no memory, or already started. */
 bool lte_engine_start(const struct lte_carrier_config *carriers, int n, uint32_t scan_interval_ms,
