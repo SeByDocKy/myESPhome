@@ -192,7 +192,8 @@ static bool decode(int pci, int nrb, int pss_phase)
     lte_log(LTE_LOG_DEBUG, "carrier offset %+d Hz, longest burst processing %d ms", (int)s->cfo_hz,
              (int)(worst / 1000));
     if (recording) {
-        if (!done && !halt()) {
+        /* Without the MIB there is little to learn from it: wait for a better one. */
+        if (!done && !halt() && s->ports) {
             lte_log(LTE_LOG_WARNING, "capture dump of PCI %d: needs logger baud_rate 921600, do not reset", pci);
             vTaskDelay(pdMS_TO_TICKS(500)); /* let the log out first */
             dump_print(pci, nrb, halt);
@@ -274,7 +275,8 @@ static void scan_carrier(int c)
         if (!n && deeper && !halt() && deep_find(deep, r, &hit)) {
             lte_log(LTE_LOG_DEBUG, "%s: PCI %d found by averaging (%.1f, next %.1f)", carriers[c].name, hit.pci,
                      hit.score, hit.second);
-            add_candidate(cand, &candidates, hit.pci, r, 0); /* last in line: not as sure */
+            /* Below zero: behind every cell found the usual way, the clearest of these first. */
+            add_candidate(cand, &candidates, hit.pci, r, -hit.second / hit.score);
             best_us[r] = hit.start_us;
         }
         if (!record) continue;
@@ -297,7 +299,7 @@ static void scan_carrier(int c)
         if (decode(pci, carriers[c].nrb, best_us[cand[k].root])) {
             const struct sib_info *s = sib_get();
             struct lte_result out = {.carrier = (uint8_t)c, .pci = (uint16_t)pci, .tac = (uint16_t)s->tac,
-                                     .cell_id = s->cell_id, .score = cand[k].score,
+                                     .cell_id = s->cell_id, .score = cand[k].score > 0 ? cand[k].score : 0,
                                      .cfo_hz = s->cfo_hz};
             memcpy(out.mcc, s->mcc[0], 4);
             memcpy(out.mnc, s->mnc[0], 4);

@@ -42,7 +42,7 @@ See `test_lte_scanner_ethernet.yaml` for a complete example with the four French
 | `carriers[].bandwidth` | required | `15MHz` or `20MHz`. |
 | `scan_interval` | `60s` | Pause between two passes over all carriers. |
 | `retry_interval` | `30min` | When cells that could not be read are tried again. |
-| `dump_failed_read` | `false` | Diagnostic: print the captures of the first failed read on the serial console. |
+| `dump_failed_read` | `false` | Diagnostic: print the captures of the first read that gets the MIB and not the SIB1. |
 | `dump_empty_search` | `false` | Diagnostic: print the captures of searches that lock on a signal but find no cell. |
 
 A cell that has been read is not read again until the `rescan` button is pressed or the board restarts. One cell is read
@@ -123,7 +123,7 @@ A strong line that stays at the same frequency and appears only with some part o
 ## Diagnostic: captures of a failed read
 
 `dump_failed_read: true` (default `false`) keeps in PSRAM the first 40 captures of each read (about 1.6 MB)
-and, the first time after boot that a read fails, prints them on the console so that the same decoder can be
+and, the first time after boot that a read gets the MIB and not the SIB1, prints them on the console so that the same decoder can be
 run on them on a PC. If the PC reads the cell, the captures are sound and the fault is in the processing on
 the chip; if it does not either, the captures themselves are bad.
 
