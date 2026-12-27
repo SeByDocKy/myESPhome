@@ -25,6 +25,8 @@
 #define CIR_LEN 201
 #define JITTER 40         /* samples */
 #define MAX_M 880         /* PDCCH resource element groups */
+#define RANGE_BURSTS 45   /* without the MIB: try the next range of carrier offsets after this many */
+static const float ranges[3] = {0, 10000.0f, -10000.0f}; /* their middles, Hz */
 #define MAX_K 1056        /* turbo block: SIB1 up to 1032 bits */
 #define TURBO_ITERS 8
 
@@ -46,6 +48,8 @@ struct state {
     int lag;             /* where the cell sits, samples after nominal */
     int shift_us;        /* correction of the caller's grid for clock drift */
     cf cp;               /* cyclic prefix correlation, summed over the bursts: its angle is the offset */
+    int range, in_range; /* which of ranges[] is being tried, bursts spent there without the MIB */
+    float near_hz;       /* the offset is taken nearest to this */
     int coarse;          /* where this burst's prefixes put the symbols, units after nominal */
     int have_coarse;
     /* MIB */
@@ -290,7 +294,9 @@ static int track_offset(const struct burst *b)
     if (rho < CP_MIN_RHO) return -1;
     const float unit = rho / (sqrtf(best_power) + 1e-9f);
     S->cp = (cf){0.8f * S->cp.re + unit * best.re, 0.8f * S->cp.im + unit * best.im};
-    S->info.cfo_hz = -atan2f(S->cp.im, S->cp.re) * 15000.0f / (2 * PI_F);
+    /* The angle only gives the offset modulo the 15 kHz subcarrier spacing. */
+    const float cfo = -atan2f(S->cp.im, S->cp.re) * 15000.0f / (2 * PI_F);
+    S->info.cfo_hz = cfo + 15000.0f * floorf((S->near_hz - cfo) / 15000.0f + 0.5f);
     return best_at;
 }
 
@@ -1128,6 +1134,15 @@ enum sib_event sib_feed(const uint32_t *words, int n, int offset_us, int64_t cal
     if (!S) return SIB_NOTHING;
     if (!S->have_ref) S->ref_us = call_us - offset_us, S->have_ref = 1;
     S->info.captures++;
+    /* No MIB for this long: the offset may be a subcarrier away (a warm crystal is off by more than 7.5 kHz
+     * at 2.6 GHz). Start over in the next range. */
+    if (!S->mib && ++S->in_range > RANGE_BURSTS) {
+        S->range = (S->range + 1) % 3, S->in_range = 0;
+        S->near_hz = ranges[S->range];
+        S->parity = -1, S->info.sf0_captures = 0, S->shift_us = 0, S->lag = 0;
+        memset(S->cir, 0, sizeof(S->cir));
+        clear_pbch();
+    }
     const int64_t half = half_of(offset_us, call_us);
     struct burst b = {.w = words, .n = n, .have = -1};
     float mi = 0, mq = 0;
@@ -1182,6 +1197,8 @@ enum sib_event sib_feed(const uint32_t *words, int n, int offset_us, int64_t cal
         const int parity_before = S->parity;
         if (parity_before < 0) S->parity = (int)(half & 1);
         const enum sib_event ev = mib_feed(&b, half);
+        /* From here on stay around what worked, also when it sits at the edge of its range. */
+        if (ev == SIB_GOT_MIB) S->near_hz = S->info.cfo_hz;
         /* Until the MIB has passed its CRC the subframe number is a guess: keep it only on a clear echo. */
         if (ev != SIB_GOT_MIB && parity_before < 0 && sure < 5.0f) S->parity = -1, S->info.sf0_captures = 0,
             clear_pbch();
