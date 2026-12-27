@@ -71,6 +71,7 @@ void LteScanner::setup() {
   }
   lte_engine_set_log(log_message);
   lte_engine_set_dump(this->dump_failed_read_);
+  lte_engine_set_search_dump(this->dump_empty_search_);
   if (!lte_engine_start(config, n, this->scan_interval_, this->retry_interval_)) {
     ESP_LOGE(TAG, "Cannot start the scan task");
     this->mark_failed();
@@ -148,6 +149,8 @@ void LteScanner::dump_config() {
   }
   if (this->dump_failed_read_)
     ESP_LOGCONFIG(TAG, "  Dump of the first failed read: enabled");
+  if (this->dump_empty_search_)
+    ESP_LOGCONFIG(TAG, "  Dump of empty searches: enabled");
 }
 
 }  // namespace esphome::lte_scanner

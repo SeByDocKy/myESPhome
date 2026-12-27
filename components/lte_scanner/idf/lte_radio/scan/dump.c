@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Lines on the console, each starting with "LTEDUMP":
- *   B <pci> <resource blocks> <captures>
+ *   B <pci, -1 for a cell search> <resource blocks> <captures>
  *   C <capture> <offset_us> <t_us> <bytes> <CRC-32>
  *   D <capture> <line> <base64>
  *   E

@@ -43,6 +43,7 @@ See `test_lte_scanner_ethernet.yaml` for a complete example with the four French
 | `scan_interval` | `60s` | Pause between two passes over all carriers. |
 | `retry_interval` | `30min` | When cells that could not be read are tried again. |
 | `dump_failed_read` | `false` | Diagnostic: print the captures of the first failed read on the serial console. |
+| `dump_empty_search` | `false` | Diagnostic: print the captures of searches that lock on a signal but find no cell. |
 
 A cell that has been read is not read again until the `rescan` button is pressed or the board restarts. One cell is read
 per carrier and per pass, strongest first.
@@ -126,6 +127,10 @@ the board before the end. It goes to the serial console only, not to the API. Sa
 esphome logs your_config.yaml --device COM4 | Tee-Object dump.txt   # PowerShell
 esphome logs your_config.yaml --device /dev/ttyUSB0 | tee dump.txt  # Linux
 ```
+
+`dump_empty_search: true` (default `false`) does the same for the cell search: when a search locks on a signal
+(PSS 0.35 or more) and confirms no cell, its 40 captures are printed, once per carrier after each boot. The log
+line before the dump gives the LO frequency they were taken with.
 
 ## License
 

@@ -25,6 +25,7 @@ CONF_BANDWIDTH = "bandwidth"
 CONF_SCAN_INTERVAL = "scan_interval"
 CONF_RETRY_INTERVAL = "retry_interval"
 CONF_DUMP_FAILED_READ = "dump_failed_read"
+CONF_DUMP_EMPTY_SEARCH = "dump_empty_search"
 
 lte_scanner_ns = cg.esphome_ns.namespace("lte_scanner")
 LteScanner = lte_scanner_ns.class_("LteScanner", cg.Component)
@@ -51,6 +52,7 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_SCAN_INTERVAL, default="60s"): cv.positive_time_period_milliseconds,
             cv.Optional(CONF_RETRY_INTERVAL, default="30min"): cv.positive_time_period_milliseconds,
             cv.Optional(CONF_DUMP_FAILED_READ, default=False): cv.boolean,
+            cv.Optional(CONF_DUMP_EMPTY_SEARCH, default=False): cv.boolean,
         }
     ).extend(cv.COMPONENT_SCHEMA),
     only_on_variant(supported=[VARIANT_ESP32S31]),
@@ -74,6 +76,7 @@ async def to_code(config):
     cg.add(var.set_scan_interval(config[CONF_SCAN_INTERVAL]))
     cg.add(var.set_retry_interval(config[CONF_RETRY_INTERVAL]))
     cg.add(var.set_dump_failed_read(config[CONF_DUMP_FAILED_READ]))
+    cg.add(var.set_dump_empty_search(config[CONF_DUMP_EMPTY_SEARCH]))
     for conf in config[CONF_CARRIERS]:
         carrier = cg.new_Pvariable(
             conf[CONF_ID],

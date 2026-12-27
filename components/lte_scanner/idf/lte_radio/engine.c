@@ -29,6 +29,7 @@ static QueueHandle_t results;
 static SemaphoreHandle_t released;
 static atomic_bool enabled = true, suspended, rescan_asked;
 static bool dump_wanted; /* one failed read per boot */
+static bool search_dump_wanted, search_dumped[LTE_MAX_CARRIERS]; /* one empty search per carrier and boot */
 
 #define BURSTS 40
 
@@ -48,6 +49,8 @@ void lte_log(int level, const char *fmt, ...)
 void lte_engine_set_log(lte_log_fn sink) { log_sink = sink; }
 
 void lte_engine_set_dump(bool on) { dump_wanted = on; }
+
+void lte_engine_set_search_dump(bool on) { search_dump_wanted = on; }
 
 long scan_now_us(void) { return (long)esp_timer_get_time(); }
 
@@ -91,8 +94,9 @@ static void wait_phase(int phase_us)
 }
 
 /* BURSTS captures into t: stepped through the period (lock_us < 0) or all at the same instant of it.
- * best_us[r]: the instant (mod 5000) of root r's strongest PSS. Returns the captures done. */
-static int collect(int lock_us, float offset, struct scan_table *t, int best_us[3], float *power)
+ * best_us[r]: the instant (mod 5000) of root r's strongest PSS. record: keep them for dump_print().
+ * Returns the captures done. */
+static int collect(int lock_us, float offset, struct scan_table *t, int best_us[3], float *power, bool record)
 {
     int ok = 0;
     for (int k = 0; k < BURSTS && !halt(); k++) {
@@ -102,6 +106,7 @@ static int collect(int lock_us, float offset, struct scan_table *t, int best_us[
         const uint32_t *w = s31_radio_capture(20, &us);
         if (!w) continue;
         ok++;
+        if (record) dump_add(w, SCAN_RAW_MAX, 0, called);
         float p = 0;
         for (int m = 0; m < SCAN_RAW_MAX; m++) {
             const float i = (float)((int32_t)(w[m] << 22) >> 22), q = (float)((int32_t)(w[m] << 12) >> 22);
@@ -222,7 +227,7 @@ static void scan_carrier(int c)
     s31_radio_tune(lo);
     memset(&search, 0, sizeof(search));
     const bool spectrum = spur_reset();
-    const int ok = collect(-1, offset, &search, best_us, &power);
+    const int ok = collect(-1, offset, &search, best_us, &power, false);
     if (halt()) return;
     lte_log(LTE_LOG_DEBUG, "%s %u kHz: %d/%d captures, %.1f dBFS, PSS %.2f %.2f %.2f", carriers[c].name,
              (unsigned)carriers[c].khz, ok, BURSTS,
@@ -234,7 +239,8 @@ static void scan_carrier(int c)
         int locked_us[3] = {best_us[0], best_us[1], best_us[2]};
         float unused_power = 0;
         memset(&locked, 0, sizeof(locked));
-        collect((best_us[r] - LOCK_PSS_AT_US + 5000) % 5000, offset, &locked, locked_us, &unused_power);
+        const bool record = search_dump_wanted && !search_dumped[c] && dump_reset();
+        collect((best_us[r] - LOCK_PSS_AT_US + 5000) % 5000, offset, &locked, locked_us, &unused_power, record);
         best_us[r] = locked_us[r];
         struct scan_combined found[3];
         const int n = scan_combined_cells(&locked, r, found, 3);
@@ -243,6 +249,16 @@ static void scan_carrier(int c)
                      found[k].floor);
             add_candidate(cand, &candidates, found[k].pci, r, found[k].score);
         }
+        if (!record) continue;
+        if (n || halt()) {
+            dump_free();
+            continue;
+        }
+        lte_log(LTE_LOG_WARNING, "capture dump of the %s search (root %d, LO %u MHz): needs logger baud_rate 921600",
+                 carriers[c].name, r, lo);
+        vTaskDelay(pdMS_TO_TICKS(500)); /* let the log out first */
+        dump_print(-1, carriers[c].nrb, halt);
+        search_dumped[c] = true;
     }
     /* One cell per pass, strongest first, until each has been read. */
     for (int k = 0; k < candidates && !halt(); k++) {
