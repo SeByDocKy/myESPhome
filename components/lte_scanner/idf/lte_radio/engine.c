@@ -266,7 +266,7 @@ static bool decode(int pci, int nrb, int pss_phase, int64_t phase_time, double c
 static uint8_t tries[LTE_MAX_CARRIERS][504]; /* 2: not to be read again */
 static bool read_ok[LTE_MAX_CARRIERS][504];
 #define KNOWN_MAX 32
-static struct lte_result known[KNOWN_MAX]; /* what was read, to publish again with a fresh measurement */
+static struct lte_result *known; /* what was read, to publish again with a fresh measurement; in PSRAM */
 static int known_n;
 
 static struct lte_result *find_known(int c, int pci)
@@ -400,7 +400,8 @@ static void scan_carrier(int c)
             memcpy(out.mnc, s->mnc[0], 4);
             read_ok[c][pci] = true;
             read_now = pci;
-            if (known_n < KNOWN_MAX) known[known_n++] = out;
+            if (!known) known = heap_caps_malloc(KNOWN_MAX * sizeof(*known), MALLOC_CAP_SPIRAM);
+            if (known && known_n < KNOWN_MAX) known[known_n++] = out;
             lte_log(LTE_LOG_INFO, "%s PCI %d: %s-%s TAC %u cell %u", carriers[c].name, pci, out.mcc, out.mnc,
                      (unsigned)out.tac, (unsigned)out.cell_id);
             xQueueSend(results, &out, 0);

@@ -222,6 +222,10 @@ bool s31_radio_open(void) {
     esp_phy_rftest_config(1);
     if (esp_wifi_get_mode(&mode) == ESP_ERR_WIFI_NOT_INIT) {
         wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+        /* Nothing is received as Wi-Fi: the driver is only there to power the radio. Its default 10 receive
+         * buffers, about 1.6 KB of DMA capable RAM each, do not always fit beside the capture memory. */
+        cfg.static_rx_buf_num = 4;
+        cfg.ampdu_rx_enable = 0;
         if (esp_wifi_init(&cfg) != ESP_OK) return false;
         esp_wifi_set_storage(WIFI_STORAGE_RAM);
     }
