@@ -122,6 +122,13 @@ int cs_identify(const float *x0, int n0, const float *x1, int n1, const struct p
 	return m >= CS_SSS_MIN && m >= 1.8f * second ? 2 : m >= CS_SSS_WEAK && m >= 2.0f * second ? 1 : 0;
 }
 
+const float sss_lead_fdd = 71.354f;
+
+bool sss_tones(const float *x, int n, const struct pss_cand *pss, float p[62][2], float s[62][2])
+{
+	return tones(x, n, (float)pss->pos, pss->cfo_hz, p) && tones(x, n, (float)pss->pos - sss_lead[0], pss->cfo_hz, s);
+}
+
 /* Added for combining several captures. */
 bool sss_scores(const float *x, int n, const struct pss_cand *pss, float score[168])
 {

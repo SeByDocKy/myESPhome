@@ -250,6 +250,30 @@ void pss_refine(const float *x, int n, struct pss_cand *c)
 	c->pos = best;
 }
 
+void cs_pss_lags(const float *x, int n, int nid2, float cfo_hz, float *out)
+{
+	float ref[CS_REF_LEN][2];
+	for (int m = 0; m < g_len; m++) {
+		const float a = two_pi * cfo_hz * (float)m / g_fs, c = cosf(a), sn = sinf(a);
+		ref[m][0] = g_ref[nid2][m][0] * c - g_ref[nid2][m][1] * sn;
+		ref[m][1] = g_ref[nid2][m][0] * sn + g_ref[nid2][m][1] * c;
+	}
+	float energy = 0;
+	for (int m = 0; m < g_len - 1; m++) energy += x[2 * m] * x[2 * m] + x[2 * m + 1] * x[2 * m + 1];
+	for (int l = 0; l + g_len <= n; l++) {
+		const float *e = x + 2 * (l + g_len - 1);
+		energy += e[0] * e[0] + e[1] * e[1];
+		float re = 0, im = 0;
+		for (int m = 0; m < g_len; m++) {
+			const float xr = x[2 * (l + m)], xi = x[2 * (l + m) + 1];
+			re += xr * ref[m][0] + xi * ref[m][1]; /* x conj(ref) */
+			im += xi * ref[m][0] - xr * ref[m][1];
+		}
+		out[l] = energy > 1e-9f ? (re * re + im * im) / energy : 0.0f;
+		energy -= x[2 * l] * x[2 * l] + x[2 * l + 1] * x[2 * l + 1];
+	}
+}
+
 float cs_pss_peak(const float *x, int n, int nid2, float cfo_hz)
 {
 	float s[nblk][2], best = 0;

@@ -46,6 +46,13 @@ void pss_search_at(const float *x, int n, int center, int step, int shifts, stru
 #define pss_search(x, n, shifts, hit) pss_search_at(x, n, 0, 5, shifts, hit)
 /* The candidate at pos +-2 and its offset to tens of Hz (metric 0: out of the burst). */
 void pss_refine(const float *x, int n, struct pss_cand *c);
+/* The metric of root nid2 at offset cfo_hz for every start position: n - CS_PSS_LEN + 1 values into out. */
+void cs_pss_lags(const float *x, int n, int nid2, float cfo_hz, float *out);
+/* FDD normal CP: the 62 tones of the PSS at pss->pos and of the SSS before it. false: out of the burst. */
+/* The SSS of a frame half (sf 0 or 1 for 5), as 62 +-1. */
+void cs_sss_values(int nid1, int nid2, int sf, int8_t d[62]);
+extern const float sss_lead_fdd; /* from the SSS's useful start to the PSS's, samples at CS_FS */
+bool sss_tones(const float *x, int n, const struct pss_cand *pss, float p[62][2], float s[62][2]);
 
 /* SSS (36.211 6.11.2) for a refined PSS: the four timings (FDD/TDD x normal/extended CP), all 168 groups, both
  * halves of the frame, coherent against the PSS. metric 0..1; second: the best other hypothesis. */

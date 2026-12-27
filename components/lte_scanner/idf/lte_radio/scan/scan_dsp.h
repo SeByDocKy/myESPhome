@@ -46,3 +46,5 @@ long scan_now_us(void);                    /* weak: returns 0 unless the applica
 /* words: S31 layout (I bits 9:0, Q bits 19:10). offset_hz: carrier - LO.
  * Returns the number of tones (spurs) removed. */
 int scan_dsp_burst(const uint32_t *words, int n, float offset_hz, struct scan_table *t);
+/* The last burst at 1 MS/s, both decimation phases, as searched. Valid until the next call. */
+void scan_dsp_last(const float **x0, int *n0, const float **x1, int *n1);

@@ -48,6 +48,14 @@ See `test_lte_scanner_ethernet.yaml` for a complete example with the four French
 A cell that has been read is not read again until the `rescan` button is pressed or the board restarts. One cell is read
 per carrier and per pass, strongest first.
 
+## Weak cells
+
+A search that locks on a signal but confirms no cell takes a second look: the synchronisation signal averaged over
+the 40 locked captures, for a range of frequency offsets and clock drifts, then the cell identity summed at that
+instant. It finds cells too weak to show in any single capture, at the cost of a few more seconds on such carriers
+and about 1 MB of PSRAM while it runs. Finding a cell this way does not mean it can be read: reading its identity
+needs a better signal.
+
 ## Sharing the radio with Wi-Fi
 
 The scanner and the `wifi:` component use the same radio. Set `enable_on_boot: false` and:

@@ -23,6 +23,7 @@ __attribute__((weak)) long scan_now_us(void) { return 0; }
 static float *g_tw;          /* e^(-j 2 pi k / NFFT_MAX), k < NFFT_MAX / 2 */
 static float *g_x0, *g_x1;   /* 1 MS/s, two decimation phases */
 static float *g_spec;        /* spur search: shares the PSS work buffer */
+static int g_n0, g_n1;
 
 /* In place, forward, natural order; n a power of two <= NFFT_MAX. */
 static void fft(float *d, int n)
@@ -271,10 +272,16 @@ static void search_window(const float *x0, int n0, const float *x1, int n1, stru
     }
 }
 
+void scan_dsp_last(const float **x0, int *n0, const float **x1, int *n1)
+{
+    *x0 = g_x0, *x1 = g_x1, *n0 = g_n0, *n1 = g_n1;
+}
+
 int scan_dsp_burst(const uint32_t *words, int n, float offset_hz, struct scan_table *t)
 {
     int n0, n1;
     PROF(PROF_MIX, mix_decimate(words, n, offset_hz, &n0, &n1));
+    g_n0 = n0, g_n1 = n1;
     float pw = 0;
     for (int k = 0; k < 2 * n0; k++) pw += g_x0[k] * g_x0[k];
     scan_band_power += pw / n0;

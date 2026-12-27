@@ -14,6 +14,7 @@
 #include "lte_log.h"
 #include "esp_timer.h"
 
+#include "deep.h"
 #include "dump.h"
 #include "lte_radio.h"
 #include "s31_radio.h"
@@ -93,10 +94,18 @@ static void wait_phase(int phase_us)
     while (esp_timer_get_time() < at) {}
 }
 
+/* For deep_find(), which computes for seconds: let the idle task in, and tell it to stop. */
+static bool breathe(void)
+{
+    vTaskDelay(1);
+    return halt();
+}
+
 /* BURSTS captures into t: stepped through the period (lock_us < 0) or all at the same instant of it.
- * best_us[r]: the instant (mod 5000) of root r's strongest PSS. record: keep them for dump_print().
- * Returns the captures done. */
-static int collect(int lock_us, float offset, struct scan_table *t, int best_us[3], float *power, bool record)
+ * best_us[r]: the instant (mod 5000) of root r's strongest PSS. record: keep them for dump_print();
+ * deep: keep them for deep_find(), or NULL. Returns the captures done. */
+static int collect(int lock_us, float offset, struct scan_table *t, int best_us[3], float *power, bool record,
+                   struct deep *deep)
 {
     int ok = 0;
     for (int k = 0; k < BURSTS && !halt(); k++) {
@@ -114,6 +123,7 @@ static int collect(int lock_us, float offset, struct scan_table *t, int best_us[
         }
         *power += p / SCAN_RAW_MAX;
         if (lock_us < 0) spur_add(w, SCAN_RAW_MAX, 20.0e6f); /* diagnostic: the whole period only */
+        if (deep) deep_add(deep, w, SCAN_RAW_MAX, offset, called);
         const float before[3] = {t->pss_metric[0], t->pss_metric[1], t->pss_metric[2]};
         scan_dsp_burst(w, SCAN_RAW_MAX, offset, t);
         for (int r = 0; r < 3; r++)
@@ -227,20 +237,30 @@ static void scan_carrier(int c)
     s31_radio_tune(lo);
     memset(&search, 0, sizeof(search));
     const bool spectrum = spur_reset();
-    const int ok = collect(-1, offset, &search, best_us, &power, false);
+    const int ok = collect(-1, offset, &search, best_us, &power, false, NULL);
     if (halt()) return;
     lte_log(LTE_LOG_DEBUG, "%s %u kHz: %d/%d captures, %.1f dBFS, PSS %.2f %.2f %.2f", carriers[c].name,
              (unsigned)carriers[c].khz, ok, BURSTS,
              ok ? 10.0f * log10f(power / ok / 262144.0f + 1e-12f) : 0.0f, search.pss_metric[0], search.pss_metric[1],
              search.pss_metric[2]);
     if (spectrum && ok) log_spurs(carriers[c].name, lo);
+    /* While no cell has shown in the usual way, the locked captures are also kept for the second look. */
+    struct deep *deep = NULL;
+    int plain = 0;
     for (int r = 0; r < 3 && !halt(); r++) {
         if (search.pss_metric[r] < LOCK_MIN_PSS) continue;
         int locked_us[3] = {best_us[0], best_us[1], best_us[2]};
         float unused_power = 0;
         memset(&locked, 0, sizeof(locked));
         const bool record = search_dump_wanted && !search_dumped[c] && dump_reset();
-        collect((best_us[r] - LOCK_PSS_AT_US + 5000) % 5000, offset, &locked, locked_us, &unused_power, record);
+        if (!plain && !deep) deep = heap_caps_malloc(sizeof(*deep), MALLOC_CAP_SPIRAM);
+        const bool deeper = !plain && deep;
+        if (deeper) {
+            deep_reset(deep);
+            deep->pause = breathe;
+        }
+        collect((best_us[r] - LOCK_PSS_AT_US + 5000) % 5000, offset, &locked, locked_us, &unused_power, record,
+                deeper ? deep : NULL);
         best_us[r] = locked_us[r];
         struct scan_combined found[3];
         const int n = scan_combined_cells(&locked, r, found, 3);
@@ -248,6 +268,14 @@ static void scan_carrier(int c)
             lte_log(LTE_LOG_DEBUG, "%s: PCI %d, SSS %.3f (floor %.3f)", carriers[c].name, found[k].pci, found[k].score,
                      found[k].floor);
             add_candidate(cand, &candidates, found[k].pci, r, found[k].score);
+            plain++;
+        }
+        struct deep_hit hit;
+        if (!n && deeper && !halt() && deep_find(deep, r, &hit)) {
+            lte_log(LTE_LOG_DEBUG, "%s: PCI %d found by averaging (%.1f, next %.1f)", carriers[c].name, hit.pci,
+                     hit.score, hit.second);
+            add_candidate(cand, &candidates, hit.pci, r, 0); /* last in line: not as sure */
+            best_us[r] = hit.start_us;
         }
         if (!record) continue;
         if (n || halt()) {
@@ -260,6 +288,7 @@ static void scan_carrier(int c)
         dump_print(-1, carriers[c].nrb, halt);
         search_dumped[c] = true;
     }
+    heap_caps_free(deep);
     /* One cell per pass, strongest first, until each has been read. */
     for (int k = 0; k < candidates && !halt(); k++) {
         const int pci = cand[k].pci;
