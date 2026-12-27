@@ -56,11 +56,23 @@ void fft1024_fwd(float *data) { fft(data, 1024); } /* used by pss.c */
 
 _Static_assert(NFFT_MAX * 4 + 2 * 2 * X_MAX * 4 + CS_PSS_FLOATS * 4 <= 65536, "hot buffers fit 64 KB");
 
+/* The reference spectra are only read: PSRAM behind the cache will do, and internal RAM is short (with
+ * ESPHome's psram: component malloc() only gives that). */
+#ifdef ESP_PLATFORM
+#include "esp_heap_caps.h"
+static void *get_references(size_t bytes)
+{
+    return heap_caps_malloc_prefer(bytes, 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT, MALLOC_CAP_8BIT);
+}
+#else
+static void *get_references(size_t bytes) { return malloc(bytes); }
+#endif
+
 int scan_dsp_init(void *fast64k)
 {
     static float *p; /* kept: a second call only rebuilds what sits in fast64k, after someone borrowed it */
     float *fast = fast64k ? fast64k : malloc(65536);
-    if (!p) p = malloc(sizeof(float) * CS_PSS_FLOATS);
+    if (!p) p = get_references(sizeof(float) * CS_PSS_FLOATS);
     if (!fast || !p) return -1;
     float *w = fast; /* FFT work first: the hottest */
     g_tw = w + CS_PSS_FLOATS;

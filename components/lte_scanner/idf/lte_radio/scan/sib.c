@@ -85,17 +85,16 @@ union work {
 };
 _Static_assert(sizeof(union work) <= 65536, "the decoder's scratch fits 64 KB");
 
-/* With ESPHome's psram: component, malloc() only gives internal RAM, of which little is left: ask for the
- * preferred memory, and take the other one if it is full. */
+/* With ESPHome's psram: component, malloc() only gives internal RAM, of which little is left: ask for PSRAM,
+ * and take internal RAM only without it. */
 #ifdef ESP_PLATFORM
 #include "esp_heap_caps.h"
-static void *get_memory(size_t bytes, bool hot)
+static void *get_memory(size_t bytes)
 {
-    const uint32_t fast = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT, big = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
-    return heap_caps_malloc_prefer(bytes, 2, hot ? fast : big, hot ? big : fast);
+    return heap_caps_malloc_prefer(bytes, 2, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT, MALLOC_CAP_8BIT);
 }
 #else
-static void *get_memory(size_t bytes, bool hot) { (void)hot; return malloc(bytes); }
+static void *get_memory(size_t bytes) { return malloc(bytes); }
 #endif
 
 static struct state *S;
@@ -129,8 +128,7 @@ static struct state *allocate(void)
                             MAX_NFFT * sizeof(cf), (MAX_NSC / 2 + 1) * sizeof(float)};
     ok = true;
     for (int i = 0; i < 9; i++) {
-        /* the resampler and FFT tables are read all the time, the soft bits much less */
-        if (!*piece[i]) *piece[i] = get_memory(bytes[i], i >= 6); /* what was had stays for the next try */
+        if (!*piece[i]) *piece[i] = get_memory(bytes[i]); /* what was had stays for the next try */
         if (!*piece[i]) ok = false;
     }
     return ok ? &st : NULL;

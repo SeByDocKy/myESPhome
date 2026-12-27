@@ -302,6 +302,8 @@ static void scan_carrier(int c)
         search_dumped[c] = true;
     }
     heap_caps_free(deep);
+    lte_log(LTE_LOG_DEBUG, "memory: %u bytes of internal RAM free, %u of the scan task's stack never used",
+             (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)uxTaskGetStackHighWaterMark(NULL));
     /* One cell per pass, strongest first, until each has been read. */
     for (int k = 0; k < candidates && !halt(); k++) {
         const int pci = cand[k].pci;
