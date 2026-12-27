@@ -36,6 +36,10 @@ struct sib_info {
  * LO on it). work: 64 KB of scratch, free to be overwritten between calls by nobody else while
  * sib_feed() runs; nothing is kept in it between calls. 0, or -1 (no memory). */
 int sib_begin(int pci, int nrb, void *work);
+/* Right after sib_begin(). carrier_hz: the cell's frequency. phase_time_us: when the pss_phase_us given to
+ * sib_next() was measured. hint_hz: the carrier offset to expect, 0 if unknown. The crystal that makes the
+ * offset also makes the cell slide in time, by offset / carrier_hz: several us a second when warm. */
+void sib_expect(double carrier_hz, int64_t phase_time_us, float hint_hz);
 /* One burst. call_us: the time the capture was asked for, on a monotonic microsecond clock. */
 enum sib_event sib_feed(const uint32_t *words, int n, int offset_us, int64_t call_us);
 /* When to ask for the next burst: the first suitable instant after now_us. pss_phase_us: the call time, modulo

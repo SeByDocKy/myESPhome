@@ -101,6 +101,9 @@ static bool breathe(void)
     return halt();
 }
 
+static int64_t peak_time[3]; /* when the capture that set best_us[r] was asked for */
+static float board_ppm;      /* the crystal's error as last measured, x 1e-6; 0: not yet */
+
 /* BURSTS captures into t: stepped through the period (lock_us < 0) or all at the same instant of it.
  * best_us[r]: the instant (mod 5000) of root r's strongest PSS. record: keep them for dump_print();
  * deep: keep them for deep_find(), or NULL. Returns the captures done. */
@@ -127,7 +130,8 @@ static int collect(int lock_us, float offset, struct scan_table *t, int best_us[
         const float before[3] = {t->pss_metric[0], t->pss_metric[1], t->pss_metric[2]};
         scan_dsp_burst(w, SCAN_RAW_MAX, offset, t);
         for (int r = 0; r < 3; r++)
-            if (t->pss_metric[r] > before[r]) best_us[r] = (int)((called + t->pss_us[r]) % 5000);
+            if (t->pss_metric[r] > before[r])
+                best_us[r] = (int)((called + t->pss_us[r]) % 5000), peak_time[r] = called;
         vTaskDelay(1);
     }
     return ok;
@@ -151,7 +155,7 @@ static void add_candidate(struct candidate *c, int *n, int pci, int root, float 
 #define DECODE_ALL_S 90 /* and without its SIB1 after this long */
 
 /* Read a cell's MIB and SIB1: who runs it, where it is. */
-static bool decode(int pci, int nrb, int pss_phase)
+static bool decode(int pci, int nrb, int pss_phase, int64_t phase_time, double carrier_hz)
 {
     if (sib_begin(pci, nrb, s31_radio_scratch()) != 0) {
         lte_log(LTE_LOG_ERROR, "decoder: out of memory (free: %u internal, %u PSRAM)",
@@ -159,6 +163,7 @@ static bool decode(int pci, int nrb, int pss_phase)
                 (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
         return false;
     }
+    sib_expect(carrier_hz, phase_time, (float)(board_ppm * carrier_hz));
     lte_log(LTE_LOG_INFO, "reading PCI %d...", pci);
     const bool recording = dump_wanted && dump_reset();
     if (dump_wanted && !recording) lte_log(LTE_LOG_WARNING, "capture dump: out of PSRAM");
@@ -181,8 +186,10 @@ static bool decode(int pci, int nrb, int pss_phase)
         const enum sib_event ev = sib_feed(w, SCAN_RAW_MAX, offset, called);
         const int64_t spent = esp_timer_get_time() - before;
         if (spent > worst) worst = spent;
-        if (ev == SIB_GOT_MIB)
+        if (ev == SIB_GOT_MIB) {
+            board_ppm = (float)(sib_get()->cfo_hz / carrier_hz);
             lte_log(LTE_LOG_DEBUG, "MIB: %d resource blocks, %d antenna ports", sib_get()->nrb, sib_get()->ports);
+        }
         done = ev == SIB_GOT_SIB1;
     }
     const struct sib_info *s = sib_get();
@@ -232,6 +239,7 @@ static void scan_carrier(int c)
     const unsigned decode_lo = carriers[c].nrb == 100 ? carriers[c].khz / 1000 : lo;
     const float offset = (float)(int)(carriers[c].khz - lo * 1000) * 1000.0f;
     int best_us[3] = {0};
+    int64_t phase_time[3] = {0};
     float power = 0;
     struct candidate cand[CANDIDATES];
     int candidates = 0;
@@ -263,6 +271,7 @@ static void scan_carrier(int c)
         collect((best_us[r] - LOCK_PSS_AT_US + 5000) % 5000, offset, &locked, locked_us, &unused_power, record,
                 deeper ? deep : NULL);
         best_us[r] = locked_us[r];
+        phase_time[r] = peak_time[r];
         struct scan_combined found[3];
         const int n = scan_combined_cells(&locked, r, found, 3);
         for (int k = 0; k < n; k++) {
@@ -278,6 +287,8 @@ static void scan_carrier(int c)
             /* Below zero: behind every cell found the usual way, the clearest of these first. */
             add_candidate(cand, &candidates, hit.pci, r, -hit.second / hit.score);
             best_us[r] = hit.start_us;
+            phase_time[r] = hit.time_us;
+            board_ppm = hit.cfo_hz / (carriers[c].khz * 1000.0f);
         }
         if (!record) continue;
         if (n || halt()) {
@@ -296,7 +307,8 @@ static void scan_carrier(int c)
         const int pci = cand[k].pci;
         if (read_ok[c][pci] || tries[c][pci] >= 2) continue;
         s31_radio_tune(decode_lo);
-        if (decode(pci, carriers[c].nrb, best_us[cand[k].root])) {
+        const int r = cand[k].root;
+        if (decode(pci, carriers[c].nrb, best_us[r], phase_time[r], carriers[c].khz * 1000.0)) {
             const struct sib_info *s = sib_get();
             struct lte_result out = {.carrier = (uint8_t)c, .pci = (uint16_t)pci, .tac = (uint16_t)s->tac,
                                      .cell_id = s->cell_id, .score = cand[k].score > 0 ? cand[k].score : 0,

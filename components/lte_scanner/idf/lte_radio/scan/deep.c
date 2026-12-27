@@ -205,6 +205,7 @@ bool deep_find(struct deep *d, int nid2, struct deep_hit *hit)
     const int64_t span = d->start_us[d->n - 1] - d->start_us[0];
     hit->start_us = wrap(d->start_us[0] + at + llroundf(drift * (float)span * 1e-6f));
     hit->drift = drift;
+    hit->time_us = d->start_us[d->n - 1];
     hit->score = first;
     hit->second = second;
     hit->cfo_hz = cfo_hz;

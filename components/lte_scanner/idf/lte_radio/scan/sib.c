@@ -50,6 +50,8 @@ struct state {
     cf cp;               /* cyclic prefix correlation, summed over the bursts: its angle is the offset */
     int range, in_range; /* which of ranges[] is being tried, bursts spent there without the MIB */
     float near_hz;       /* the offset is taken nearest to this */
+    double carrier_hz;   /* 0: unknown, no drift to follow */
+    int64_t phase_time_us;
     int coarse;          /* where this burst's prefixes put the symbols, units after nominal */
     int have_coarse;
     /* MIB */
@@ -1123,6 +1125,13 @@ static bool parse_sib1(const uint8_t *bits, int n)
 
 /* Bursts */
 
+void sib_expect(double carrier_hz, int64_t phase_time_us, float hint_hz)
+{
+    if (!S) return;
+    S->carrier_hz = carrier_hz, S->phase_time_us = phase_time_us;
+    S->near_hz = S->info.cfo_hz = hint_hz;
+}
+
 static int64_t half_of(int offset_us, int64_t call_us)
 {
     const int64_t d = call_us - offset_us - S->ref_us;
@@ -1138,7 +1147,7 @@ enum sib_event sib_feed(const uint32_t *words, int n, int offset_us, int64_t cal
      * at 2.6 GHz). Start over in the next range. */
     if (!S->mib && ++S->in_range > RANGE_BURSTS) {
         S->range = (S->range + 1) % 3, S->in_range = 0;
-        S->near_hz = ranges[S->range];
+        S->near_hz = S->info.cfo_hz = ranges[S->range];
         S->parity = -1, S->info.sf0_captures = 0, S->shift_us = 0, S->lag = 0;
         memset(S->cir, 0, sizeof(S->cir));
         clear_pbch();
@@ -1256,8 +1265,12 @@ int64_t sib_next(int64_t now_us, int pss_phase_us, int *offset_us)
         }
         S->shift_us += us, S->lag -= moved;
     }
-    const int phase = ((pss_phase_us + (S ? S->shift_us : 0) - SIB_PSS_IN_SUBFRAME_US - SIB_LEAD_US) % 5000 + 5000)
-                      % 5000;
+    /* How far the cell has slid since pss_phase_us was measured. */
+    const int slid = S && S->carrier_hz > 0
+                         ? (int)lround(-(double)S->info.cfo_hz / S->carrier_hz * (double)(now_us - S->phase_time_us))
+                         : 0;
+    const int phase = ((pss_phase_us + slid + (S ? S->shift_us : 0) - SIB_PSS_IN_SUBFRAME_US - SIB_LEAD_US) % 5000 +
+                       5000) % 5000;
     int64_t at = (now_us / 5000 - 1) * 5000 + phase + offset;
     while (at < now_us + 100) at += 5000;
     if (!S || !S->have_ref || S->parity < 0) return at;

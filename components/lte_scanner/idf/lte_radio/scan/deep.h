@@ -27,6 +27,7 @@ struct deep_hit {
     int start_us;       /* the PSS instant at the last capture, modulo 5000, in the time base of deep_add() */
     float score, second; /* the SSS sum of the best cell identity and of the next one */
     float cfo_hz, drift; /* drift: us/s */
+    int64_t time_us;     /* when start_us holds: the last capture */
 };
 
 void deep_reset(struct deep *d);
