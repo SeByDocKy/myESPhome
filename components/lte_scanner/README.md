@@ -44,6 +44,7 @@ See `test_lte_scanner_ethernet.yaml` for a complete example with the four French
 | `retry_interval` | `30min` | When cells that could not be read are tried again. |
 | `dump_failed_read` | `false` | Diagnostic: print the captures of the first read that gets the MIB and not the SIB1. |
 | `measurement_gain` | `60` | Receive gain (index into the radio's gain table, 0 to 79, not dB) used to measure signal strength. |
+| `measurement_timeout` | `20s` | How long to wait for the MIB of an already known cell before giving up on measuring it (5s to 90s). A longer wait gives fewer missed measurements and a longer pass. |
 | `dump_empty_search` | `false` | Diagnostic: print the captures of searches that lock on a signal but find no cell. |
 
 A cell that has been read is not read again until the `rescan` button is pressed or the board restarts. One cell is read
@@ -55,7 +56,7 @@ failed read.
 Both come from the cell's reference signals, right after its MIB. Each pass also measures again the strongest cell of a
 carrier when it is already known, and publishes it: the carrier's entities then show the cell received best at that
 moment. The receiver's automatic gain is replaced by the fixed `measurement_gain` for these few captures, so that levels
-compare from one pass to the next. When a measurement fails (MIB not read in 20 s, or too few usable captures), the log
+compare from one pass to the next. When a measurement fails (MIB not read within `measurement_timeout`, or too few usable captures), the log
 says so and the entities keep their previous values. The log line `PCI ...: signal ... dB` also gives the share of
 clipped samples: if it is not close to zero, lower `measurement_gain`.
 

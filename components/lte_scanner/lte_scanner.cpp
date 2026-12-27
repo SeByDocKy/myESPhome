@@ -75,6 +75,7 @@ void LteScanner::setup() {
   }
   lte_engine_set_log(log_message);
   lte_engine_set_measure_gain(this->measurement_gain_);
+  lte_engine_set_measure_timeout(this->measurement_timeout_);
   lte_engine_set_dump(this->dump_failed_read_);
   lte_engine_set_search_dump(this->dump_empty_search_);
   if (!lte_engine_start(config, n, this->scan_interval_, this->retry_interval_)) {
@@ -146,9 +147,11 @@ void LteScanner::dump_config() {
                 "LTE scanner (receive only):\n"
                 "  Scan interval: %u s\n"
                 "  Retry interval: %u s\n"
-                "  Measurement gain: %u",
+                "  Measurement gain: %u\n"
+                "  Measurement timeout: %u s",
                 static_cast<unsigned>(this->scan_interval_ / 1000),
-                static_cast<unsigned>(this->retry_interval_ / 1000), this->measurement_gain_);
+                static_cast<unsigned>(this->retry_interval_ / 1000), this->measurement_gain_,
+                static_cast<unsigned>(this->measurement_timeout_));
   for (auto *carrier : this->carriers_) {
     ESP_LOGCONFIG(TAG, "  Carrier %s: %u kHz, %u resource blocks", carrier->get_name(),
                   static_cast<unsigned>(carrier->get_khz()), carrier->get_nrb());

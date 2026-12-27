@@ -41,6 +41,8 @@ void lte_engine_set_search_dump(bool enabled);
 /* Receive gain used while measuring a cell's signal, an index into the radio's gain table. Set it before
  * lte_engine_start(). */
 void lte_engine_set_measure_gain(int index);
+/* How long to wait for the MIB of an already known cell before giving up on measuring it. */
+void lte_engine_set_measure_timeout(int seconds);
 
 /* Start the task. false: no memory, or already started. */
 bool lte_engine_start(const struct lte_carrier_config *carriers, int n, uint32_t scan_interval_ms,

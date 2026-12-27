@@ -60,6 +60,7 @@ class LteScanner : public Component {
   void set_scan_interval(uint32_t ms) { this->scan_interval_ = ms; }
   void set_retry_interval(uint32_t ms) { this->retry_interval_ = ms; }
   void set_measurement_gain(uint8_t gain) { this->measurement_gain_ = gain; }
+  void set_measurement_timeout(uint32_t s) { this->measurement_timeout_ = s; }
   void set_dump_failed_read(bool dump) { this->dump_failed_read_ = dump; }
   void set_dump_empty_search(bool dump) { this->dump_empty_search_ = dump; }
 
@@ -82,6 +83,7 @@ class LteScanner : public Component {
   uint32_t retry_interval_{1800000};
   bool suspended_{false};
   uint8_t measurement_gain_{60};
+  uint32_t measurement_timeout_{20};
   bool dump_failed_read_{false};
   bool dump_empty_search_{false};
 };

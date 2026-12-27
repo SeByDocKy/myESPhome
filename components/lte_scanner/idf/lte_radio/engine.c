@@ -159,11 +159,12 @@ static void add_candidate(struct candidate *c, int *n, int pci, int root, float 
 #define MEASURE_BURSTS 8 /* averaged */
 #define MEASURE_TRIES 16
 #define MEASURE_MIN 3
-#define MEASURE_MIB_S 20 /* a cell already known is only measured if its MIB comes this fast */
 
 static int measure_gain = 60;
+static int measure_timeout_s = 20; /* a cell already known is only measured if its MIB comes this fast */
 
 void lte_engine_set_measure_gain(int index) { measure_gain = index; }
+void lte_engine_set_measure_timeout(int seconds) { measure_timeout_s = seconds; }
 
 /* Right after the MIB, with the decoder still on the cell: its signal and SNR, at a fixed receive gain. */
 static void measure(int pci, int pss_phase, struct lte_result *out)
@@ -221,7 +222,7 @@ static bool decode(int pci, int nrb, int pss_phase, int64_t phase_time, double c
     int64_t worst = 0;
     while (!done && !halt()) {
         const int seconds = (int)((esp_timer_get_time() - t0) / 1000000);
-        if (seconds >= (mib_only ? MEASURE_MIB_S : sib_get()->ports ? DECODE_ALL_S : DECODE_MIB_S)) break;
+        if (seconds >= (mib_only ? measure_timeout_s : sib_get()->ports ? DECODE_ALL_S : DECODE_MIB_S)) break;
         vTaskDelay(1); /* a burst can take a second to process: let the idle task in */
         int offset;
         const int64_t at = sib_next(esp_timer_get_time(), pss_phase, &offset);
@@ -244,7 +245,7 @@ static bool decode(int pci, int nrb, int pss_phase, int64_t phase_time, double c
     const struct sib_info *s = sib_get();
     if (done && !halt()) measure(pci, pss_phase, out);
     if (!done && mib_only && !halt())
-        lte_log(LTE_LOG_DEBUG, "PCI %d: signal not measured (MIB not read in %d s)", pci, MEASURE_MIB_S);
+        lte_log(LTE_LOG_DEBUG, "PCI %d: signal not measured (MIB not read in %d s)", pci, measure_timeout_s);
     if (!done && !mib_only)
         lte_log(LTE_LOG_INFO, "gave up on PCI %d: %d captures, %d SIB1 occasions, MIB %s", pci, s->captures, s->sib_captures,
                  s->ports ? "read" : "not read");
