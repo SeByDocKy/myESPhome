@@ -46,14 +46,16 @@ See `test_lte_scanner_ethernet.yaml` for a complete example with the four French
 | `dump_empty_search` | `false` | Diagnostic: print the captures of searches that lock on a signal but find no cell. |
 
 A cell that has been read is not read again until the `rescan` button is pressed or the board restarts. One cell is read
-per carrier and per pass, strongest first.
+per carrier and per pass, strongest first; a carrier with no cell read yet goes on to the next candidate after a
+failed read.
 
 ## Weak cells
 
 A search that locks on a signal but confirms no cell takes a second look: the synchronisation signal averaged over
 the 40 locked captures, for a range of frequency offsets and clock drifts, then the cell identity summed at that
-instant. It finds cells too weak to show in any single capture, at the cost of a few more seconds on such carriers
-and about 1 MB of PSRAM while it runs. Finding a cell this way does not mean it can be read: reading its identity
+instant. It finds cells too weak to show in any single capture, at the cost of some seconds on such carriers
+and about 1 MB of PSRAM while it runs. On a carrier with no cell read yet, the search also aims at a signal just
+under the usual threshold and averages the three PCI groups, so a pass over such a carrier can take a few minutes. Finding a cell this way does not mean it can be read: reading its identity
 needs a better signal.
 
 ## Sharing the radio with Wi-Fi

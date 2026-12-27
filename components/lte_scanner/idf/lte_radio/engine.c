@@ -143,6 +143,8 @@ struct candidate { int pci, root; float score; };
 
 static void add_candidate(struct candidate *c, int *n, int pci, int root, float score)
 {
+    for (int k = 0; k < *n; k++)
+        if (c[k].pci == pci) return; /* two sets of captures can show the same cell */
     int at = *n;
     while (at && c[at - 1].score < score) at--;
     if (at == CANDIDATES) return;
@@ -216,6 +218,13 @@ static bool decode(int pci, int nrb, int pss_phase, int64_t phase_time, double c
 static uint8_t tries[LTE_MAX_CARRIERS][504]; /* 2: not to be read again */
 static bool read_ok[LTE_MAX_CARRIERS][504];
 
+static bool any_read(int c)
+{
+    for (int pci = 0; pci < 504; pci++)
+        if (read_ok[c][pci]) return true;
+    return false;
+}
+
 /* The strongest narrow lines of this pass's spectrum: RF frequency and height over the surroundings. */
 static void log_spurs(const char *name, unsigned lo_mhz)
 {
@@ -256,8 +265,17 @@ static void scan_carrier(int c)
     /* While no cell has shown in the usual way, the locked captures are also kept for the second look. */
     struct deep *deep = NULL;
     int plain = 0;
+    /* A carrier with no cell read yet gets every chance: aim at its best signal even below the threshold,
+     * average all three roots, and try one candidate after the other. */
+    const bool unread = !any_read(c);
+    int faint = -1;
+    if (unread && search.pss_metric[0] < LOCK_MIN_PSS && search.pss_metric[1] < LOCK_MIN_PSS &&
+        search.pss_metric[2] < LOCK_MIN_PSS) {
+        for (int r = 0; r < 3; r++)
+            if (search.pss_metric[r] > 0 && (faint < 0 || search.pss_metric[r] > search.pss_metric[faint])) faint = r;
+    }
     for (int r = 0; r < 3 && !halt(); r++) {
-        if (search.pss_metric[r] < LOCK_MIN_PSS) continue;
+        if (search.pss_metric[r] < LOCK_MIN_PSS && r != faint) continue;
         int locked_us[3] = {best_us[0], best_us[1], best_us[2]};
         float unused_power = 0;
         memset(&locked, 0, sizeof(locked));
@@ -280,14 +298,18 @@ static void scan_carrier(int c)
             add_candidate(cand, &candidates, found[k].pci, r, found[k].score);
             plain++;
         }
-        struct deep_hit hit;
-        if (!n && deeper && !halt() && deep_find(deep, r, &hit)) {
+        /* Averaging: for this root, and on an unread carrier for those that will not be aimed at themselves
+         * (cells of one site share their timing). */
+        for (int q = 0; q < 3 && !n && deeper && !halt(); q++) {
+            if (q != r && (!unread || search.pss_metric[q] >= LOCK_MIN_PSS)) continue;
+            struct deep_hit hit;
+            if (!deep_find(deep, q, &hit)) continue;
             lte_log(LTE_LOG_DEBUG, "%s: PCI %d found by averaging (%.1f, next %.1f)", carriers[c].name, hit.pci,
                      hit.score, hit.second);
             /* Below zero: behind every cell found the usual way, the clearest of these first. */
-            add_candidate(cand, &candidates, hit.pci, r, -hit.second / hit.score);
-            best_us[r] = hit.start_us;
-            phase_time[r] = hit.time_us;
+            add_candidate(cand, &candidates, hit.pci, q, -hit.second / hit.score);
+            best_us[q] = hit.start_us;
+            phase_time[q] = hit.time_us;
             board_ppm = hit.cfo_hz / (carriers[c].khz * 1000.0f);
         }
         if (!record) continue;
@@ -304,7 +326,7 @@ static void scan_carrier(int c)
     heap_caps_free(deep);
     lte_log(LTE_LOG_DEBUG, "memory: %u bytes of internal RAM free, %u of the scan task's stack never used",
              (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL), (unsigned)uxTaskGetStackHighWaterMark(NULL));
-    /* One cell per pass, strongest first, until each has been read. */
+    /* Strongest first. One cell per pass, but an unread carrier goes on until one is read. */
     for (int k = 0; k < candidates && !halt(); k++) {
         const int pci = cand[k].pci;
         if (read_ok[c][pci] || tries[c][pci] >= 2) continue;
@@ -323,6 +345,7 @@ static void scan_carrier(int c)
             xQueueSend(results, &out, 0);
         } else if (!halt()) {
             tries[c][pci]++;
+            if (unread) continue;
         }
         break;
     }
