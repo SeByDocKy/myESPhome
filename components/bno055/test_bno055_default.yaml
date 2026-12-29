@@ -1,0 +1,138 @@
+substitutions:
+  name: "test_bno055"
+
+esphome:
+  name: ${name}
+  min_version: 2026.7.0
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+api:
+  batch_delay: 50ms
+
+ota:
+  - platform: esphome
+
+external_components:
+
+  - source: "github://SeByDocKy/myESPhome@main"
+    components: [bno055]
+    refresh: 10s
+
+  # - source:
+      # type: local
+      # path: components
+
+logger:
+  level: debug
+
+debug:
+  update_interval: 5s
+
+i2c:
+  sda: GPIO21
+  scl: GPIO22
+  frequency: 400kHz
+  scan: true
+
+bno055:
+  id: imu
+  address: 0x28                # 0x29 if the ADR pin is tied to VCC
+  operation_mode: NDOF         # IMU | COMPASS | M4G | NDOF_FMC_OFF | NDOF
+  use_external_crystal: true   # false if the module has no external 32.768 kHz crystal
+  save_calibration: true       # store the offsets in flash once calibration reaches 3/3/3/3
+  restore_calibration: true    # write the stored offsets back at boot
+  update_interval: 1s
+
+sensor:
+
+  - platform: wifi_signal
+    name: ${name}_wifi_power
+    id: wifi_power
+    update_interval: 5s
+
+  - platform: uptime
+    id: uptime_sec
+
+  - platform: debug
+    free:
+      name: ${name}_heap_free
+    loop_time:
+      name: ${name}_loop_time
+
+  - platform: bno055
+    bno055_id: imu
+    heading:
+      name: ${name}_heading
+    roll:
+      name: ${name}_roll
+    pitch:
+      name: ${name}_pitch
+    quaternion_w:
+      name: ${name}_quaternion_w
+    quaternion_x:
+      name: ${name}_quaternion_x
+    quaternion_y:
+      name: ${name}_quaternion_y
+    quaternion_z:
+      name: ${name}_quaternion_z
+    linear_acceleration_x:
+      name: ${name}_linear_acceleration_x
+    linear_acceleration_y:
+      name: ${name}_linear_acceleration_y
+    linear_acceleration_z:
+      name: ${name}_linear_acceleration_z
+    gravity_x:
+      name: ${name}_gravity_x
+    gravity_y:
+      name: ${name}_gravity_y
+    gravity_z:
+      name: ${name}_gravity_z
+    acceleration_x:
+      name: ${name}_acceleration_x
+    acceleration_y:
+      name: ${name}_acceleration_y
+    acceleration_z:
+      name: ${name}_acceleration_z
+    gyroscope_x:
+      name: ${name}_gyroscope_x
+    gyroscope_y:
+      name: ${name}_gyroscope_y
+    gyroscope_z:
+      name: ${name}_gyroscope_z
+    magnetic_field_x:
+      name: ${name}_magnetic_field_x
+    magnetic_field_y:
+      name: ${name}_magnetic_field_y
+    magnetic_field_z:
+      name: ${name}_magnetic_field_z
+    temperature:
+      name: ${name}_temperature
+    calibration_system:
+      name: ${name}_calibration_system
+    calibration_gyroscope:
+      name: ${name}_calibration_gyroscope
+    calibration_accelerometer:
+      name: ${name}_calibration_accelerometer
+    calibration_magnetometer:
+      name: ${name}_calibration_magnetometer
+
+text_sensor:
+
+  - platform: wifi_info
+    ip_address:
+      name: ${name}_ip_address
+
+  - platform: bno055
+    bno055_id: imu
+    system_status:
+      name: ${name}_system_status
+    system_error:
+      name: ${name}_system_error

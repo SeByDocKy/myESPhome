@@ -1,0 +1,249 @@
+# `bno055` — Bosch BNO055 9-DOF absolute orientation sensor (native ESPHome component)
+
+Native ESPHome integration for the **Bosch BNO055** (accelerometer + gyroscope +
+magnetometer with an on-chip sensor-fusion microcontroller) over I²C. It is
+a hub component (`BNO055Component`, a `PollingComponent` + `i2c::I2CDevice`) plus
+two sub-platforms (`sensor`, `text_sensor`), both parented to the hub via
+`Parented<BNO055Component>` — the same pattern used in [`ez1m`](../ez1m) and
+[`pcm3k6w`](../pcm3k6w).
+
+The hub talks to the chip registers directly through ESPHome's I²C API (no dependency on the ESP-IDF
+`bno055` managed component). On every `update_interval` it reads the whole data set and dispatches
+the decoded values to whichever entities were declared in YAML. No entity is
+created unless you explicitly list it.
+
+Features:
+
+- Sensor fusion output: Euler angles, unit quaternion, linear acceleration, gravity vector.
+- Raw calibrated accelerometer / gyroscope / magnetometer vectors, chip temperature.
+- Per-sensor calibration status (0–3) and chip system status / error text.
+- **Calibration persistence**: offsets are saved to flash once the chip is fully calibrated and restored at boot.
+- **Axis remapping** for sensors that are not mounted in the standard orientation.
+
+## Installation
+
+```yaml
+external_components:
+  - source: "github://SeByDocKy/myESPhome@main"
+    components: [bno055]
+    refresh: 10s
+```
+
+## Wiring
+
+| BNO055 | ESP32 |
+|--------|-------|
+| `VIN`  | 3.3 V |
+| `GND`  | GND   |
+| `SDA`  | I²C SDA (e.g. `GPIO21`) |
+| `SCL`  | I²C SCL (e.g. `GPIO22`) |
+| `ADR`  | GND → address `0x28`, VCC → address `0x29` |
+
+```yaml
+i2c:
+  sda: GPIO21
+  scl: GPIO22
+  frequency: 400kHz
+```
+
+## Hub configuration (`bno055:`)
+
+```yaml
+bno055:
+  id: imu
+  address: 0x28
+  operation_mode: NDOF
+  use_external_crystal: true
+  save_calibration: true
+  restore_calibration: true
+  update_interval: 1s
+```
+
+| Option                 | Type    | Default | Required | Description |
+|------------------------|---------|---------|----------|-------------|
+| `id`                   | ID      | auto    | No       | ID of the hub, referenced by every sub-platform as `bno055_id`. |
+| `i2c_id`               | ID      | —       | No (inherited from `i2c.i2c_device_schema`) | The `i2c:` bus the BNO055 is wired to. |
+| `address`              | int     | `0x28`  | No       | I²C address: `0x28` (ADR low) or `0x29` (ADR high). |
+| `update_interval`      | time    | `60s`   | No       | How often the registers are read and published (standard `PollingComponent` option). Set it much lower for an IMU (`1s`, `200ms`, …). |
+| `operation_mode`       | enum    | `NDOF`  | No       | Fusion mode, see the table below. |
+| `use_external_crystal` | boolean | `true`  | No       | Use the external 32.768 kHz crystal (recommended by Bosch for accuracy). Set to `false` if your module has none. |
+| `save_calibration`     | boolean | `true`  | No       | Save the calibration offsets to flash when the chip reports 3/3/3/3. See [Calibration persistence](#calibration-persistence). |
+| `restore_calibration`  | boolean | `true`  | No       | Write the saved offsets back to the chip at boot. |
+| `axis_remap`           | block   | —       | No       | Axis remapping, see [Axis remapping](#axis-remapping). |
+
+`operation_mode` values:
+
+| Value          | Sensors fused               | Notes |
+|----------------|-----------------------------|-------|
+| `NDOF`         | accelerometer + gyroscope + magnetometer | Full 9-DOF absolute orientation (default). |
+| `NDOF_FMC_OFF` | same as `NDOF`              | Same fusion as `NDOF` with the chip's fast magnetometer calibration turned off. |
+| `IMU`          | accelerometer + gyroscope   | Relative orientation, no magnetometer: fast and immune to magnetic disturbances, heading is relative. |
+| `COMPASS`      | accelerometer + magnetometer | Absolute heading, for slowly moving applications. |
+| `M4G`          | accelerometer + magnetometer | Relative heading, magnetometer used as a gyroscope replacement. |
+
+`MULTI_CONF` is enabled: several BNO055 (e.g. at `0x28` and `0x29`) can be declared with different `id`s. Each one keeps its own calibration slot in flash (keyed by I²C address).
+
+## `sensor:` platform
+
+```yaml
+sensor:
+  - platform: bno055
+    bno055_id: imu
+    heading:
+      name: ${name}_heading
+    gravity_z:
+      name: ${name}_gravity_z
+```
+
+All keys are optional — declare only the ones you want. Each accepts the standard
+ESPHome `sensor:` options (`name`, `id`, `filters`, `web_server`, `entity_category`, …) on top of the
+pre-set `unit_of_measurement`, `device_class`, `state_class` and `accuracy_decimals` shown below.
+
+Icons: `mdi:axis-<x|y|z>-arrow` for linear vectors, `mdi:axis-<x|y|z>-rotate-clockwise` for
+angular rates, `mdi:compass` for heading, `mdi:magnet` for the magnetic field,
+`mdi:thermometer` for temperature (same convention as [`ez1m`](../ez1m)).
+
+| Key | Unit | Device class | State class | Accuracy | Icon | Notes |
+|-----|------|--------------|-------------|----------|------|-------|
+| `heading` | ° | — | measurement | 2 | `mdi:compass` | Euler angle around Z, 0–360°. |
+| `roll` | ° | — | measurement | 2 | `mdi:rotate-3d` | Euler roll angle. |
+| `pitch` | ° | — | measurement | 2 | `mdi:angle-acute` | Euler pitch angle. |
+| `quaternion_w`, `quaternion_x`, `quaternion_y`, `quaternion_z` | — | — | measurement | 4 | `mdi:orbit-variant` | Unit quaternion (1 LSB = 2⁻¹⁴). |
+| `linear_acceleration_x`, `_y`, `_z` | m/s² | — | measurement | 3 | `mdi:axis-x-arrow` … | Acceleration with gravity removed (fusion modes only). |
+| `gravity_x`, `_y`, `_z` | m/s² | — | measurement | 3 | `mdi:axis-x-arrow` … | Gravity vector (fusion modes only). |
+| `acceleration_x`, `_y`, `_z` | m/s² | — | measurement | 3 | `mdi:axis-x-arrow` … | Calibrated accelerometer, gravity included. |
+| `gyroscope_x`, `_y`, `_z` | °/s | — | measurement | 2 | `mdi:axis-x-rotate-clockwise` … | Calibrated angular rate. |
+| `magnetic_field_x`, `_y`, `_z` | µT | — | measurement | 2 | `mdi:magnet` | Calibrated magnetic field. |
+| `temperature` | °C | temperature | measurement | 0 | `mdi:thermometer` | Chip temperature (1 °C resolution). |
+| `calibration_system` | — | — | measurement | 0 | `mdi:check-decagram-outline` | System calibration level, 0 (uncalibrated) – 3 (fully calibrated). `entity_category: diagnostic`. |
+| `calibration_gyroscope` | — | — | measurement | 0 | `mdi:check-decagram-outline` | Gyroscope calibration level, 0–3. `entity_category: diagnostic`. |
+| `calibration_accelerometer` | — | — | measurement | 0 | `mdi:check-decagram-outline` | Accelerometer calibration level, 0–3. `entity_category: diagnostic`. |
+| `calibration_magnetometer` | — | — | measurement | 0 | `mdi:check-decagram-outline` | Magnetometer calibration level, 0–3. `entity_category: diagnostic`. |
+
+The units are fixed (`UNIT_SEL = 0x00`: m/s², °/s, degrees, °C, Windows orientation convention).
+
+## `text_sensor:` platform
+
+```yaml
+text_sensor:
+  - platform: bno055
+    bno055_id: imu
+    system_status:
+      name: ${name}_system_status
+    system_error:
+      name: ${name}_system_error
+```
+
+| Key             | Icon | Notes |
+|-----------------|------|-------|
+| `system_status` | `mdi:state-machine` | One of `Idle`, `System error`, `Initializing peripherals`, `System initialization`, `Executing self-test`, `Sensor fusion running`, `Running without fusion`, or `Unknown`. `entity_category: diagnostic`. |
+| `system_error`  | `mdi:alert-circle-outline` | Decoded `SYS_ERR` register: `No error`, `Peripheral initialization error`, `System initialization error`, `Self-test failed`, `Register map write error`, `Fusion algorithm configuration error`, … `entity_category: diagnostic`. |
+
+A warning is also logged on every update while `SYS_STATUS` reports a system error.
+
+## Calibration persistence
+
+The BNO055 calibrates itself continuously but starts from scratch after every power-up
+(the magnetometer in particular). With the default settings the hub keeps the calibration
+across reboots:
+
+- **Save** (`save_calibration: true`): as soon as the chip reports full calibration
+  (`calibration_system = calibration_gyroscope = calibration_accelerometer = calibration_magnetometer = 3`),
+  the 22 offset/radius registers (`0x55`–`0x6A`) are read and written to flash with the ESPHome
+  preferences API (one slot per I²C address). Reading them requires a short excursion to CONFIG mode
+  (about 26 ms without data), which only happens at the moment full calibration is first reached.
+  The save is re-armed when calibration drops below 3/3/3/3, so a later full re-calibration
+  (e.g. after the magnetometer drifted) is saved again.
+- **Restore** (`restore_calibration: true`): at `setup()`, if saved offsets exist, they are written
+  back to the chip while it is still in CONFIG mode, before switching to the fusion mode. The chip
+  keeps calibrating on top of them, so they are a starting point, not a frozen value.
+
+Calibration procedure (Bosch):
+
+| Sensor | How to calibrate |
+|--------|------------------|
+| Gyroscope | Leave the sensor still for a few seconds. |
+| Accelerometer | Place the sensor in 6 stable orientations (each axis up and down), pausing about 2 s each. |
+| Magnetometer | Move the sensor in a figure-eight in the air, away from motors, switching converters and ferrous parts. |
+| System | Follows once the three above are at 3. |
+
+## Axis remapping
+
+If the sensor is not mounted with the standard axes, remap them:
+
+```yaml
+bno055:
+  id: imu
+  axis_remap:
+    x_axis: Y
+    y_axis: X
+    z_axis: Z
+    x_sign: POSITIVE
+    y_sign: POSITIVE
+    z_sign: NEGATIVE
+```
+
+| Option | Type | Default | Description |
+|--------|------|---------|-------------|
+| `x_axis`, `y_axis`, `z_axis` | `X` / `Y` / `Z` | `X` / `Y` / `Z` | Which physical axis of the chip feeds each output axis. The three values must be a permutation of `X`, `Y`, `Z` (validated at config time). |
+| `x_sign`, `y_sign`, `z_sign` | `POSITIVE` / `NEGATIVE` | `POSITIVE` | Sign of each output axis. |
+
+`AXIS_MAP_CONFIG` (`0x41`) and `AXIS_MAP_SIGN` (`0x42`) are only written when the `axis_remap`
+block is present; otherwise the chip's default identity mapping stays in effect. Bit layout:
+`AXIS_MAP_CONFIG` = x in bits 1:0, y in bits 3:2, z in bits 5:4; `AXIS_MAP_SIGN` = x in bit 2, y in bit 1, z in bit 0.
+
+## Optional platforms
+
+Neither `sensor:` nor `text_sensor:` is required — declare only the platforms you need. The
+hub's code that references each platform's concrete type is wrapped in `#ifdef USE_SENSOR` /
+`#ifdef USE_TEXT_SENSOR` guards, so a config that only uses `sensor:` compiles fine without
+pulling in the `text_sensor` headers (and vice versa).
+
+## Directory layout
+
+```
+bno055/
+├── __init__.py                  # hub config schema + codegen (mode, crystal, calibration, axis remap)
+├── bno055.h / bno055.cpp        # hub: I²C register access, fusion data decoding, calibration persistence
+├── sensor/
+│   ├── __init__.py              # 27 optional sensors
+│   └── bno055_sensor.h          # BNO055Sensor (Parented<BNO055Component>)
+├── text_sensor/
+│   ├── __init__.py              # system_status, system_error
+│   └── bno055_text_sensor.h     # BNO055TextSensor (Parented<BNO055Component>)
+├── test_bno055_default.yaml     # all entities, NDOF mode
+├── test_bno055_remap.yaml       # IMU mode + axis remap, minimal entities
+└── README.md
+```
+
+## Limitations
+
+- Units are fixed (m/s², °/s, degrees, °C); radians and the Android orientation convention are not exposed.
+- The calibration cannot be re-saved or erased on demand; a re-save only happens after calibration
+  drops below 3/3/3/3 and reaches it again. To discard saved offsets, set `restore_calibration: false`
+  for one boot and let the chip reach full calibration again, or erase the flash.
+- Only the fusion modes are exposed in `operation_mode` (no accelerometer-only, gyroscope-only, … modes).
+
+## License
+
+MIT License
+
+Copyright (c) 2026 e-2-nomy
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

@@ -41,14 +41,17 @@ OPERATION_MODES = {
 }
 
 # AXIS_MAP_CONFIG register (0x41) source-axis encoding (datasheet §4.3.61):
-# 2 bits per output axis, value = which physical axis feeds it.
+# 2 bits per output axis (x = bits 1:0, y = bits 3:2, z = bits 5:4), value = which
+# physical axis feeds it.
 AXIS_SOURCE = {"X": 0b00, "Y": 0b01, "Z": 0b10}
 # AXIS_MAP_SIGN register (0x42): one bit per axis, 0 = positive, 1 = negative.
+# Bit layout is x = bit 2, y = bit 1, z = bit 0 (opposite of AXIS_MAP_CONFIG,
+# where x sits in the lowest bits).
 AXIS_SIGN = {"POSITIVE": 0, "NEGATIVE": 1}
 
 
 def _validate_axis_remap(config):
-    axes = [config[CONF_X_AXIS], config[CONF_Y_AXIS], config[CONF_Z_AXIS]]
+    axes = [AXIS_SOURCE[config[CONF_X_AXIS]], AXIS_SOURCE[config[CONF_Y_AXIS]], AXIS_SOURCE[config[CONF_Z_AXIS]]]
     if sorted(axes) != sorted(AXIS_SOURCE.values()):
         raise cv.Invalid(
             "x_axis, y_axis and z_axis must together reference each of X, Y and Z "
@@ -57,15 +60,17 @@ def _validate_axis_remap(config):
     return config
 
 
+# cv.one_of() keeps the values as plain strings; they are turned into register
+# bits with AXIS_SOURCE / AXIS_SIGN in _validate_axis_remap() and to_code().
 AXIS_REMAP_SCHEMA = cv.All(
     cv.Schema(
         {
-            cv.Optional(CONF_X_AXIS, default="X"): cv.enum(AXIS_SOURCE, upper=True),
-            cv.Optional(CONF_Y_AXIS, default="Y"): cv.enum(AXIS_SOURCE, upper=True),
-            cv.Optional(CONF_Z_AXIS, default="Z"): cv.enum(AXIS_SOURCE, upper=True),
-            cv.Optional(CONF_X_SIGN, default="POSITIVE"): cv.enum(AXIS_SIGN, upper=True),
-            cv.Optional(CONF_Y_SIGN, default="POSITIVE"): cv.enum(AXIS_SIGN, upper=True),
-            cv.Optional(CONF_Z_SIGN, default="POSITIVE"): cv.enum(AXIS_SIGN, upper=True),
+            cv.Optional(CONF_X_AXIS, default="X"): cv.one_of(*AXIS_SOURCE, upper=True),
+            cv.Optional(CONF_Y_AXIS, default="Y"): cv.one_of(*AXIS_SOURCE, upper=True),
+            cv.Optional(CONF_Z_AXIS, default="Z"): cv.one_of(*AXIS_SOURCE, upper=True),
+            cv.Optional(CONF_X_SIGN, default="POSITIVE"): cv.one_of(*AXIS_SIGN, upper=True),
+            cv.Optional(CONF_Y_SIGN, default="POSITIVE"): cv.one_of(*AXIS_SIGN, upper=True),
+            cv.Optional(CONF_Z_SIGN, default="POSITIVE"): cv.one_of(*AXIS_SIGN, upper=True),
         }
     ),
     _validate_axis_remap,
@@ -106,9 +111,13 @@ async def to_code(config):
     if CONF_AXIS_REMAP in config:
         remap = config[CONF_AXIS_REMAP]
         axis_map_config = (
-            remap[CONF_X_AXIS] | (remap[CONF_Y_AXIS] << 2) | (remap[CONF_Z_AXIS] << 4)
+            AXIS_SOURCE[remap[CONF_X_AXIS]]
+            | (AXIS_SOURCE[remap[CONF_Y_AXIS]] << 2)
+            | (AXIS_SOURCE[remap[CONF_Z_AXIS]] << 4)
         )
         axis_map_sign = (
-            remap[CONF_X_SIGN] | (remap[CONF_Y_SIGN] << 1) | (remap[CONF_Z_SIGN] << 2)
+            (AXIS_SIGN[remap[CONF_X_SIGN]] << 2)
+            | (AXIS_SIGN[remap[CONF_Y_SIGN]] << 1)
+            | AXIS_SIGN[remap[CONF_Z_SIGN]]
         )
         cg.add(var.set_axis_remap(axis_map_config, axis_map_sign))

@@ -1,0 +1,68 @@
+# Minimal variant: sensor fusion without magnetometer (IMU mode), sensor mounted
+# rotated, so the axes are remapped. Only the entities needed for a tilt gauge
+# are declared (no text_sensor platform => USE_TEXT_SENSOR guards stay off the hub
+# when nothing else in the config uses text sensors).
+substitutions:
+  name: "test_bno055_remap"
+
+esphome:
+  name: ${name}
+  min_version: 2026.7.0
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+api:
+
+ota:
+  - platform: esphome
+
+external_components:
+
+  - source: "github://SeByDocKy/myESPhome@main"
+    components: [bno055]
+    refresh: 10s
+
+logger:
+  level: debug
+
+i2c:
+  sda: GPIO21
+  scl: GPIO22
+  frequency: 400kHz
+
+bno055:
+  id: imu
+  address: 0x28
+  operation_mode: IMU          # accelerometer + gyroscope fusion, no magnetometer (heading is relative)
+  use_external_crystal: false
+  update_interval: 200ms
+  # Sensor mounted with its X and Y axes swapped and Z pointing down.
+  axis_remap:
+    x_axis: Y
+    y_axis: X
+    z_axis: Z
+    x_sign: POSITIVE
+    y_sign: POSITIVE
+    z_sign: NEGATIVE
+
+sensor:
+
+  - platform: bno055
+    bno055_id: imu
+    roll:
+      name: ${name}_roll
+    pitch:
+      name: ${name}_pitch
+    gravity_z:
+      name: ${name}_gravity_z
+    calibration_gyroscope:
+      name: ${name}_calibration_gyroscope
+    calibration_accelerometer:
+      name: ${name}_calibration_accelerometer

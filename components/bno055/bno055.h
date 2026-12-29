@@ -1,16 +1,20 @@
 #pragma once
 
+#include "esphome/core/defines.h"
 #include "esphome/core/component.h"
 #include "esphome/core/preferences.h"
 #include "esphome/components/i2c/i2c.h"
-#include "esphome/components/sensor/sensor.h"
-#include "esphome/components/text_sensor/text_sensor.h"
+#include <cmath>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace esphome {
 namespace bno055 {
 
 // Operation mode register values (BNO055 datasheet §3.3, table 3-5).
 // is_class=True on the Python side => strongly typed enum class in C++.
+// Always available (not guarded by any USE_xxx) since the hub itself always exists.
 enum class OperationMode : uint8_t {
   MODE_CONFIG = 0x00,
   MODE_ACCONLY = 0x01,
@@ -27,18 +31,56 @@ enum class OperationMode : uint8_t {
   MODE_NDOF = 0x0C,
 };
 
+#ifdef USE_SENSOR
+// Names must mirror the keys of SENSOR_TYPES in sensor/__init__.py (the Python
+// side resolves them with getattr(BNO055SensorType, key.upper())).
+enum class BNO055SensorType {
+  HEADING,
+  ROLL,
+  PITCH,
+  QUATERNION_W,
+  QUATERNION_X,
+  QUATERNION_Y,
+  QUATERNION_Z,
+  LINEAR_ACCELERATION_X,
+  LINEAR_ACCELERATION_Y,
+  LINEAR_ACCELERATION_Z,
+  GRAVITY_X,
+  GRAVITY_Y,
+  GRAVITY_Z,
+  ACCELERATION_X,
+  ACCELERATION_Y,
+  ACCELERATION_Z,
+  GYROSCOPE_X,
+  GYROSCOPE_Y,
+  GYROSCOPE_Z,
+  MAGNETIC_FIELD_X,
+  MAGNETIC_FIELD_Y,
+  MAGNETIC_FIELD_Z,
+  TEMPERATURE,
+  CALIBRATION_SYSTEM,
+  CALIBRATION_GYROSCOPE,
+  CALIBRATION_ACCELEROMETER,
+  CALIBRATION_MAGNETOMETER,
+};
+class BNO055Sensor;
+#endif
+
+#ifdef USE_TEXT_SENSOR
+enum class BNO055TextSensorType {
+  SYSTEM_STATUS,
+  SYSTEM_ERROR,
+};
+class BNO055TextSensor;
+#endif
+
 class BNO055Component : public PollingComponent, public i2c::I2CDevice {
  public:
+  // --- Config setters (codegen) ---
   void set_operation_mode(OperationMode mode) { this->operation_mode_ = mode; }
-  void set_use_external_crystal(bool use_external_crystal) {
-    this->use_external_crystal_ = use_external_crystal;
-  }
-  void set_auto_save_calibration(bool auto_save_calibration) {
-    this->auto_save_calibration_ = auto_save_calibration;
-  }
-  void set_restore_calibration(bool restore_calibration) {
-    this->restore_calibration_ = restore_calibration;
-  }
+  void set_use_external_crystal(bool use_external_crystal) { this->use_external_crystal_ = use_external_crystal; }
+  void set_auto_save_calibration(bool auto_save_calibration) { this->auto_save_calibration_ = auto_save_calibration; }
+  void set_restore_calibration(bool restore_calibration) { this->restore_calibration_ = restore_calibration; }
   // config/sign: raw AXIS_MAP_CONFIG (0x41) / AXIS_MAP_SIGN (0x42) register
   // values, pre-computed on the Python side from x/y/z_axis + x/y/z_sign.
   void set_axis_remap(uint8_t config, uint8_t sign) {
@@ -52,46 +94,24 @@ class BNO055Component : public PollingComponent, public i2c::I2CDevice {
   void dump_config() override;
   float get_setup_priority() const override { return setup_priority::DATA; }
 
-  SUB_SENSOR(heading)
-  SUB_SENSOR(roll)
-  SUB_SENSOR(pitch)
-
-  SUB_SENSOR(quaternion_w)
-  SUB_SENSOR(quaternion_x)
-  SUB_SENSOR(quaternion_y)
-  SUB_SENSOR(quaternion_z)
-
-  SUB_SENSOR(linear_acceleration_x)
-  SUB_SENSOR(linear_acceleration_y)
-  SUB_SENSOR(linear_acceleration_z)
-
-  SUB_SENSOR(gravity_x)
-  SUB_SENSOR(gravity_y)
-  SUB_SENSOR(gravity_z)
-
-  SUB_SENSOR(acceleration_x)
-  SUB_SENSOR(acceleration_y)
-  SUB_SENSOR(acceleration_z)
-
-  SUB_SENSOR(gyroscope_x)
-  SUB_SENSOR(gyroscope_y)
-  SUB_SENSOR(gyroscope_z)
-
-  SUB_SENSOR(magnetic_field_x)
-  SUB_SENSOR(magnetic_field_y)
-  SUB_SENSOR(magnetic_field_z)
-
-  SUB_SENSOR(temperature)
-
-  SUB_SENSOR(calibration_system)
-  SUB_SENSOR(calibration_gyroscope)
-  SUB_SENSOR(calibration_accelerometer)
-  SUB_SENSOR(calibration_magnetometer)
-
-  SUB_TEXT_SENSOR(system_status)
-  SUB_TEXT_SENSOR(system_error)
+  // --- Entity registration (called from each platform's to_code, only
+  //     compiled when that platform is actually used somewhere in the
+  //     config -- hence the USE_xxx guards) ---
+#ifdef USE_SENSOR
+  void register_sensor(BNO055Sensor *sensor, BNO055SensorType type);
+#endif
+#ifdef USE_TEXT_SENSOR
+  void register_text_sensor(BNO055TextSensor *sensor, BNO055TextSensorType type);
+#endif
 
  protected:
+#ifdef USE_SENSOR
+  void publish_sensor_(BNO055SensorType type, float value);
+#endif
+#ifdef USE_TEXT_SENSOR
+  void publish_text_sensor_(BNO055TextSensorType type, const std::string &value);
+#endif
+
   // Switches the sensor to CONFIG mode, writes SYS_TRIGGER / OPR_MODE, etc.
   // CONFIG mode is required before touching PAGE_ID, UNIT_SEL, SYS_TRIGGER,
   // AXIS_MAP_* or the offset registers; every fusion/operation mode needs
@@ -113,8 +133,12 @@ class BNO055Component : public PollingComponent, public i2c::I2CDevice {
   bool write_offsets_(const uint8_t *buf22);
   void maybe_save_calibration_();
 
-  void publish_(sensor::Sensor *sensor, float value);
-  void publish_(text_sensor::TextSensor *sensor, const std::string &value);
+#ifdef USE_SENSOR
+  std::vector<std::pair<BNO055SensorType, BNO055Sensor *>> sensors_;
+#endif
+#ifdef USE_TEXT_SENSOR
+  std::vector<std::pair<BNO055TextSensorType, BNO055TextSensor *>> text_sensors_;
+#endif
 
   OperationMode operation_mode_{OperationMode::MODE_NDOF};
   bool use_external_crystal_{true};
@@ -144,4 +168,3 @@ class BNO055Component : public PollingComponent, public i2c::I2CDevice {
 
 }  // namespace bno055
 }  // namespace esphome
-

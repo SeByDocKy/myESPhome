@@ -1,7 +1,14 @@
 #include "bno055.h"
+#ifdef USE_SENSOR
+#include "sensor/bno055_sensor.h"
+#endif
+#ifdef USE_TEXT_SENSOR
+#include "text_sensor/bno055_text_sensor.h"
+#endif
 #include "esphome/core/log.h"
 #include "esphome/core/hal.h"
 #include "esphome/core/helpers.h"
+#include <cmath>
 #include <string>
 
 namespace esphome {
@@ -61,7 +68,7 @@ struct BNO055CalibData {
   uint8_t bytes[OFFSETS_LEN];
 };
 
-const char *sys_status_to_string(uint8_t status) {
+[[maybe_unused]] const char *sys_status_to_string(uint8_t status) {
   switch (status) {
     case 0:
       return "Idle";
@@ -298,15 +305,31 @@ void BNO055Component::maybe_save_calibration_() {
   }
 }
 
-void BNO055Component::publish_(sensor::Sensor *sensor, float value) {
-  if (sensor != nullptr)
-    sensor->publish_state(value);
+#ifdef USE_SENSOR
+void BNO055Component::register_sensor(BNO055Sensor *sensor, BNO055SensorType type) {
+  this->sensors_.emplace_back(type, sensor);
 }
 
-void BNO055Component::publish_(text_sensor::TextSensor *sensor, const std::string &value) {
-  if (sensor != nullptr)
-    sensor->publish_state(value);
+void BNO055Component::publish_sensor_(BNO055SensorType type, float value) {
+  for (auto &pr : this->sensors_) {
+    if (pr.first == type)
+      pr.second->publish_state(value);
+  }
 }
+#endif
+
+#ifdef USE_TEXT_SENSOR
+void BNO055Component::register_text_sensor(BNO055TextSensor *sensor, BNO055TextSensorType type) {
+  this->text_sensors_.emplace_back(type, sensor);
+}
+
+void BNO055Component::publish_text_sensor_(BNO055TextSensorType type, const std::string &value) {
+  for (auto &pr : this->text_sensors_) {
+    if (pr.first == type)
+      pr.second->publish_state(value);
+  }
+}
+#endif
 
 void BNO055Component::update() {
   if (!this->initialized_ || this->is_failed())
@@ -337,44 +360,50 @@ void BNO055Component::update() {
   }
   this->status_clear_warning();
 
-  this->publish_(this->heading_sensor_, this->heading_);
-  this->publish_(this->roll_sensor_, this->roll_);
-  this->publish_(this->pitch_sensor_, this->pitch_);
+#ifdef USE_SENSOR
+  this->publish_sensor_(BNO055SensorType::HEADING, this->heading_);
+  this->publish_sensor_(BNO055SensorType::ROLL, this->roll_);
+  this->publish_sensor_(BNO055SensorType::PITCH, this->pitch_);
 
-  this->publish_(this->quaternion_w_sensor_, this->quaternion_w_);
-  this->publish_(this->quaternion_x_sensor_, this->quaternion_x_);
-  this->publish_(this->quaternion_y_sensor_, this->quaternion_y_);
-  this->publish_(this->quaternion_z_sensor_, this->quaternion_z_);
+  this->publish_sensor_(BNO055SensorType::QUATERNION_W, this->quaternion_w_);
+  this->publish_sensor_(BNO055SensorType::QUATERNION_X, this->quaternion_x_);
+  this->publish_sensor_(BNO055SensorType::QUATERNION_Y, this->quaternion_y_);
+  this->publish_sensor_(BNO055SensorType::QUATERNION_Z, this->quaternion_z_);
 
-  this->publish_(this->linear_acceleration_x_sensor_, this->linear_accel_x_);
-  this->publish_(this->linear_acceleration_y_sensor_, this->linear_accel_y_);
-  this->publish_(this->linear_acceleration_z_sensor_, this->linear_accel_z_);
+  this->publish_sensor_(BNO055SensorType::LINEAR_ACCELERATION_X, this->linear_accel_x_);
+  this->publish_sensor_(BNO055SensorType::LINEAR_ACCELERATION_Y, this->linear_accel_y_);
+  this->publish_sensor_(BNO055SensorType::LINEAR_ACCELERATION_Z, this->linear_accel_z_);
 
-  this->publish_(this->gravity_x_sensor_, this->gravity_x_);
-  this->publish_(this->gravity_y_sensor_, this->gravity_y_);
-  this->publish_(this->gravity_z_sensor_, this->gravity_z_);
+  this->publish_sensor_(BNO055SensorType::GRAVITY_X, this->gravity_x_);
+  this->publish_sensor_(BNO055SensorType::GRAVITY_Y, this->gravity_y_);
+  this->publish_sensor_(BNO055SensorType::GRAVITY_Z, this->gravity_z_);
 
-  this->publish_(this->acceleration_x_sensor_, this->accel_x_);
-  this->publish_(this->acceleration_y_sensor_, this->accel_y_);
-  this->publish_(this->acceleration_z_sensor_, this->accel_z_);
+  this->publish_sensor_(BNO055SensorType::ACCELERATION_X, this->accel_x_);
+  this->publish_sensor_(BNO055SensorType::ACCELERATION_Y, this->accel_y_);
+  this->publish_sensor_(BNO055SensorType::ACCELERATION_Z, this->accel_z_);
 
-  this->publish_(this->gyroscope_x_sensor_, this->gyro_x_);
-  this->publish_(this->gyroscope_y_sensor_, this->gyro_y_);
-  this->publish_(this->gyroscope_z_sensor_, this->gyro_z_);
+  this->publish_sensor_(BNO055SensorType::GYROSCOPE_X, this->gyro_x_);
+  this->publish_sensor_(BNO055SensorType::GYROSCOPE_Y, this->gyro_y_);
+  this->publish_sensor_(BNO055SensorType::GYROSCOPE_Z, this->gyro_z_);
 
-  this->publish_(this->magnetic_field_x_sensor_, this->mag_x_);
-  this->publish_(this->magnetic_field_y_sensor_, this->mag_y_);
-  this->publish_(this->magnetic_field_z_sensor_, this->mag_z_);
+  this->publish_sensor_(BNO055SensorType::MAGNETIC_FIELD_X, this->mag_x_);
+  this->publish_sensor_(BNO055SensorType::MAGNETIC_FIELD_Y, this->mag_y_);
+  this->publish_sensor_(BNO055SensorType::MAGNETIC_FIELD_Z, this->mag_z_);
 
-  this->publish_(this->temperature_sensor_, this->temperature_);
+  this->publish_sensor_(BNO055SensorType::TEMPERATURE, this->temperature_);
 
-  this->publish_(this->calibration_system_sensor_, this->calib_system_);
-  this->publish_(this->calibration_gyroscope_sensor_, this->calib_gyro_);
-  this->publish_(this->calibration_accelerometer_sensor_, this->calib_accel_);
-  this->publish_(this->calibration_magnetometer_sensor_, this->calib_mag_);
+  this->publish_sensor_(BNO055SensorType::CALIBRATION_SYSTEM, this->calib_system_);
+  this->publish_sensor_(BNO055SensorType::CALIBRATION_GYROSCOPE, this->calib_gyro_);
+  this->publish_sensor_(BNO055SensorType::CALIBRATION_ACCELEROMETER, this->calib_accel_);
+  this->publish_sensor_(BNO055SensorType::CALIBRATION_MAGNETOMETER, this->calib_mag_);
+#endif
 
-  this->publish_(this->system_status_text_sensor_, std::string(sys_status_to_string(this->sys_status_)));
-  this->publish_(this->system_error_text_sensor_, std::string(sys_error_to_string(this->sys_error_)));
+#ifdef USE_TEXT_SENSOR
+  this->publish_text_sensor_(BNO055TextSensorType::SYSTEM_STATUS,
+                             std::string(sys_status_to_string(this->sys_status_)));
+  this->publish_text_sensor_(BNO055TextSensorType::SYSTEM_ERROR,
+                             std::string(sys_error_to_string(this->sys_error_)));
+#endif
   if (this->sys_status_ == 1) {
     ESP_LOGW(TAG, "BNO055 system error: %s", sys_error_to_string(this->sys_error_));
   }
