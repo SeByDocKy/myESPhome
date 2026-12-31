@@ -61,6 +61,16 @@ static const float EULER_LSB_PER_DEGREE = 16.0f;
 static const float MAG_LSB_PER_UT = 16.0f;
 static const float QUATERNION_LSB_PER_UNIT = 16384.0f;  // fixed, not affected by UNIT_SEL
 
+// Placements P0..P7 of the datasheet (§3.4, tables 3-4/3-5): {AXIS_MAP_CONFIG, AXIS_MAP_SIGN}.
+// Index order MUST match the options of the select platform (select/__init__.py).
+// Note: Bosch's forum reports P4/P7 sign values as swapped in the datasheet; we keep the values
+// published in the datasheet and used by Adafruit, which match the axes shown in the option labels.
+static const uint8_t MOUNTING_COUNT = 8;
+static const uint8_t MOUNTING_DEFAULT = 1;  // P1: chip power-on default
+static const uint8_t MOUNTING_TABLE[MOUNTING_COUNT][2] = {
+    {0x21, 0x04}, {0x24, 0x00}, {0x24, 0x06}, {0x21, 0x02}, {0x24, 0x03}, {0x21, 0x01}, {0x21, 0x07}, {0x24, 0x05},
+};
+
 namespace {
 // Trivial fixed-size wrapper so we can hand a POD type to the flash
 // preferences API without exposing the raw offset layout in the header.
@@ -133,6 +143,8 @@ void BNO055Component::setup() {
   // One preference slot per I2C address, in case several BNO055 are used.
   this->calibration_pref_ = global_preferences->make_preference<BNO055CalibData>(
       fnv1_hash("bno055_calib_" + std::to_string(this->address_)));
+  this->mounting_pref_ =
+      global_preferences->make_preference<uint8_t>(fnv1_hash("bno055_mount_" + std::to_string(this->address_)));
 
   uint8_t chip_id = 0;
   if (!this->read_byte(REG_CHIP_ID, &chip_id) || chip_id != CHIP_ID_VALUE) {
@@ -174,9 +186,26 @@ void BNO055Component::setup() {
 
   // Reset already restored AXIS_MAP_* to chip defaults (identity mapping);
   // only touch the registers if the user configured a non-default mounting.
-  if (this->axis_remap_set_) {
-    this->write_byte(REG_AXIS_MAP_CONFIG, this->axis_map_config_);
-    this->write_byte(REG_AXIS_MAP_SIGN, this->axis_map_sign_);
+  uint8_t map_config = this->axis_map_config_;
+  uint8_t map_sign = this->axis_map_sign_;
+  bool write_map = this->axis_remap_set_;
+#ifdef USE_SELECT
+  if (this->mounting_select_ != nullptr) {
+    // The select owns the mounting orientation: restore the last choice, else P1.
+    uint8_t saved = 0xFF;
+    this->mounting_index_ = MOUNTING_DEFAULT;
+    if (this->mounting_pref_.load(&saved) && saved < MOUNTING_COUNT)
+      this->mounting_index_ = saved;
+    if (this->axis_remap_set_)
+      ESP_LOGW(TAG, "'axis_remap' is ignored because a mounting_orientation select is configured");
+    map_config = MOUNTING_TABLE[this->mounting_index_][0];
+    map_sign = MOUNTING_TABLE[this->mounting_index_][1];
+    write_map = true;
+  }
+#endif
+  if (write_map) {
+    this->write_byte(REG_AXIS_MAP_CONFIG, map_config);
+    this->write_byte(REG_AXIS_MAP_SIGN, map_sign);
   }
 
   // Still in CONFIG mode here, which is required to write offset registers.
@@ -205,6 +234,10 @@ void BNO055Component::setup() {
   }
 
   this->initialized_ = true;
+#ifdef USE_SELECT
+  if (this->mounting_select_ != nullptr)
+    this->mounting_select_->publish_state(static_cast<size_t>(this->mounting_index_));
+#endif
 }
 
 bool BNO055Component::write_operation_mode_(OperationMode mode) {
@@ -332,6 +365,36 @@ void BNO055Component::save_calibration_now() {
   } else {
     ESP_LOGW(TAG, "Failed to save the calibration offsets to flash");
   }
+}
+
+void BNO055Component::set_mounting_orientation(uint8_t index) {
+  if (index >= MOUNTING_COUNT) {
+    ESP_LOGW(TAG, "Invalid mounting orientation index %u", index);
+    return;
+  }
+  if (!this->initialized_ || this->is_failed()) {
+    ESP_LOGW(TAG, "Cannot set the mounting orientation: the sensor is not initialized");
+    return;
+  }
+  // AXIS_MAP_* can only be written in CONFIG mode; leaving it restarts the fusion algorithm.
+  if (!this->write_operation_mode_(OperationMode::MODE_CONFIG))
+    return;
+  bool ok = this->write_byte(REG_AXIS_MAP_CONFIG, MOUNTING_TABLE[index][0]) &&
+            this->write_byte(REG_AXIS_MAP_SIGN, MOUNTING_TABLE[index][1]);
+  if (!this->write_operation_mode_(this->operation_mode_))
+    ok = false;
+  if (!ok) {
+    ESP_LOGW(TAG, "Failed to write the mounting orientation to the chip");
+    return;
+  }
+  this->mounting_index_ = index;
+  this->mounting_pref_.save(&index);
+  ESP_LOGI(TAG, "Mounting orientation set to P%u (config=0x%02X sign=0x%02X)", index, MOUNTING_TABLE[index][0],
+           MOUNTING_TABLE[index][1]);
+#ifdef USE_SELECT
+  if (this->mounting_select_ != nullptr)
+    this->mounting_select_->publish_state(static_cast<size_t>(index));
+#endif
 }
 
 void BNO055Component::reset_calibration() {
@@ -483,6 +546,10 @@ void BNO055Component::dump_config() {
     ESP_LOGCONFIG(TAG, "  Axis remap: config=0x%02X sign=0x%02X", this->axis_map_config_,
                   this->axis_map_sign_);
   }
+#ifdef USE_SELECT
+  if (this->mounting_select_ != nullptr)
+    ESP_LOGCONFIG(TAG, "  Mounting orientation: P%u", this->mounting_index_);
+#endif
   LOG_UPDATE_INTERVAL(this);
 }
 

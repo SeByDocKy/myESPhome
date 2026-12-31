@@ -145,3 +145,9 @@ button:
       name: ${name}_save_calibration_now
     reset_calibration:
       name: ${name}_reset_calibration
+
+select:
+  - platform: bno055
+    bno055_id: imu
+    mounting_orientation:
+      name: ${name}_mounting_orientation

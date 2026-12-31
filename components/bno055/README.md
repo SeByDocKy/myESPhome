@@ -3,7 +3,7 @@
 Native ESPHome integration for the **Bosch BNO055** (accelerometer + gyroscope +
 magnetometer with an on-chip sensor-fusion microcontroller) over I²C. It is
 a hub component (`BNO055Component`, a `PollingComponent` + `i2c::I2CDevice`) plus
-three sub-platforms (`sensor`, `text_sensor`, `button`), all parented to the hub via
+four sub-platforms (`sensor`, `text_sensor`, `button`, `select`), all parented to the hub via
 `Parented<BNO055Component>` — the same pattern used in [`ez1m`](../ez1m) and
 [`pcm3k6w`](../pcm3k6w).
 
@@ -19,7 +19,8 @@ Features:
 - Per-sensor calibration status (0–3) and chip system status / error text.
 - **Calibration persistence**: offsets are saved to flash once the chip is fully calibrated and restored at boot.
 - **Calibration buttons**: save the current offsets on demand, or reset the calibration to start over.
-- **Axis remapping** for sensors that are not mounted in the standard orientation.
+- **Axis remapping** for sensors that are not mounted in the standard orientation, either fixed in YAML or
+  chosen at runtime with the `mounting_orientation` select (placements P0–P7 of the datasheet).
 
 ## Installation
 
@@ -164,6 +165,42 @@ reset, the automatic save stays blocked until the calibration levels have droppe
 reached it again, so zeros are never saved as a "calibrated" state. If the levels never drop, press
 `save_calibration_now` once the board is calibrated.
 
+## `select:` platform
+
+```yaml
+select:
+  - platform: bno055
+    bno055_id: imu
+    mounting_orientation:
+      name: ${name}_mounting_orientation
+```
+
+| Key | Icon | Entity category | Default | Action |
+|-----|------|-----------------|---------|--------|
+| `mounting_orientation` | `mdi:axis-arrow` | config | `P1` | Chooses one of the 8 mounting placements P0–P7 of the datasheet (§3.4, tables 3-4/3-5). The choice is written to `AXIS_MAP_CONFIG` / `AXIS_MAP_SIGN`, stored in flash and restored at boot. |
+
+Every option shows the output axes (X, Y, Z, each one a signed axis of the chip) and a short English description:
+
+| Option | AXIS_MAP_CONFIG | AXIS_MAP_SIGN |
+|--------|-----------------|---------------|
+| `P0: X=-Y, Y=+X, Z=+Z (face up, rotated 90 deg CCW from P1)` | `0x21` | `0x04` |
+| `P1: X=+X, Y=+Y, Z=+Z (face up, datasheet default)` | `0x24` | `0x00` |
+| `P2: X=-X, Y=-Y, Z=+Z (face up, rotated 180 deg)` | `0x24` | `0x06` |
+| `P3: X=+Y, Y=-X, Z=+Z (face up, rotated 90 deg CW from P1)` | `0x21` | `0x02` |
+| `P4: X=+X, Y=-Y, Z=-Z (face down, flipped about X)` | `0x24` | `0x03` |
+| `P5: X=+Y, Y=+X, Z=-Z (face down, rotated 90 deg CCW from P4)` | `0x21` | `0x01` |
+| `P6: X=-Y, Y=-X, Z=-Z (face down, rotated 180 deg from P4)` | `0x21` | `0x07` |
+| `P7: X=-X, Y=+Y, Z=-Z (face down, rotated 90 deg CW from P4)` | `0x24` | `0x05` |
+
+Changing the option briefly switches the chip to CONFIG mode and back (about 26 ms without data); the fusion
+restarts, the calibration offsets are kept. When this select is configured, it owns the mounting orientation and
+the hub's `axis_remap` block is ignored (a warning is logged).
+
+> **Datasheet erratum:** Bosch's support forum reports that the `AXIS_MAP_SIGN` values of P4 and P7 are swapped in
+> the datasheet (page 27). This component uses the values printed in the datasheet and in Adafruit's driver, which
+> match the axes shown in the option labels. If you mount the sensor face down and the axes look wrong, check the
+> sign of the gravity on Z / X in the sensors and pick the option whose labelled axes match what you see.
+
 ## Calibration persistence
 
 The BNO055 calibrates itself continuously but starts from scratch after every power-up
@@ -239,15 +276,18 @@ bno055:
 | `x_axis`, `y_axis`, `z_axis` | `X` / `Y` / `Z` | `X` / `Y` / `Z` | Which physical axis of the chip feeds each output axis. The three values must be a permutation of `X`, `Y`, `Z` (validated at config time). |
 | `x_sign`, `y_sign`, `z_sign` | `POSITIVE` / `NEGATIVE` | `POSITIVE` | Sign of each output axis. |
 
+The mapping can also be chosen at runtime with the [`mounting_orientation` select](#select-platform), which takes
+precedence over this block.
+
 `AXIS_MAP_CONFIG` (`0x41`) and `AXIS_MAP_SIGN` (`0x42`) are only written when the `axis_remap`
-block is present; otherwise the chip's default identity mapping stays in effect. Bit layout:
+block or the select is present; otherwise the chip's default identity mapping stays in effect. Bit layout:
 `AXIS_MAP_CONFIG` = x in bits 1:0, y in bits 3:2, z in bits 5:4; `AXIS_MAP_SIGN` = x in bit 2, y in bit 1, z in bit 0.
 
 ## Optional platforms
 
-None of `sensor:`, `text_sensor:` and `button:` is required — declare only the platforms you need. The
+None of `sensor:`, `text_sensor:`, `button:` and `select:` is required — declare only the platforms you need. The
 hub's code that references each platform's concrete type is wrapped in `#ifdef USE_SENSOR` /
-`#ifdef USE_TEXT_SENSOR` guards, so a config that only uses `sensor:` compiles fine without
+`#ifdef USE_TEXT_SENSOR` / `#ifdef USE_SELECT` guards, so a config that only uses `sensor:` compiles fine without
 pulling in the `text_sensor` headers (and vice versa). The `button:` platform only calls two public
 hub methods and needs no guard in the hub.
 
@@ -266,6 +306,9 @@ bno055/
 ├── button/
 │   ├── __init__.py              # save_calibration_now, reset_calibration
 │   └── bno055_button.h          # two buttons forwarding to the hub (Parented<BNO055Component>)
+├── select/
+│   ├── __init__.py              # mounting_orientation (placements P0-P7)
+│   └── bno055_select.h          # BNO055MountingSelect (Parented<BNO055Component>)
 ├── docs/
 │   └── calibration.gif          # animated calibration procedure (used by this README)
 ├── test_bno055_default.yaml     # all entities, NDOF mode

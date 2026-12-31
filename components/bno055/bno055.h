@@ -4,6 +4,9 @@
 #include "esphome/core/component.h"
 #include "esphome/core/preferences.h"
 #include "esphome/components/i2c/i2c.h"
+#ifdef USE_SELECT
+#include "esphome/components/select/select.h"
+#endif
 #include <cmath>
 #include <string>
 #include <utility>
@@ -102,6 +105,12 @@ class BNO055Component : public PollingComponent, public i2c::I2CDevice {
   // zeros, so the sensor recalibrates from scratch and nothing stale is restored at next boot.
   void reset_calibration();
 
+  // --- Mounting orientation (called by the `select` platform) ---
+  // index 0..7 = placements P0..P7 of the datasheet (§3.4, tables 3-4/3-5), P1 = chip default.
+  // Briefly switches to CONFIG mode to write AXIS_MAP_CONFIG/SIGN, stores the choice in flash
+  // and publishes it to the select. The choice is restored at boot.
+  void set_mounting_orientation(uint8_t index);
+
   // --- Entity registration (called from each platform's to_code, only
   //     compiled when that platform is actually used somewhere in the
   //     config -- hence the USE_xxx guards) ---
@@ -110,6 +119,9 @@ class BNO055Component : public PollingComponent, public i2c::I2CDevice {
 #endif
 #ifdef USE_TEXT_SENSOR
   void register_text_sensor(BNO055TextSensor *sensor, BNO055TextSensorType type);
+#endif
+#ifdef USE_SELECT
+  void register_mounting_select(select::Select *select) { this->mounting_select_ = select; }
 #endif
 
  protected:
@@ -160,6 +172,13 @@ class BNO055Component : public PollingComponent, public i2c::I2CDevice {
   bool axis_remap_set_{false};
   uint8_t axis_map_config_{0x24};  // chip power-on default: identity mapping
   uint8_t axis_map_sign_{0x00};    // chip power-on default: all positive
+
+  // Runtime mounting orientation (select platform). Index into the P0..P7 table in bno055.cpp.
+  uint8_t mounting_index_{1};
+  ESPPreferenceObject mounting_pref_;
+#ifdef USE_SELECT
+  select::Select *mounting_select_{nullptr};
+#endif
 
   // Latest decoded values, refreshed once per update() cycle.
   float heading_{NAN}, roll_{NAN}, pitch_{NAN};
