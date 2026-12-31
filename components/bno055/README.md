@@ -37,16 +37,18 @@ external_components:
 |--------|-------|
 | `VIN`  | 3.3 V |
 | `GND`  | GND   |
-| `SDA`  | I²C SDA (e.g. `GPIO21`) |
-| `SCL`  | I²C SCL (e.g. `GPIO22`) |
+| `SDA`  | I²C SDA (e.g. `GPIO16`) |
+| `SCL`  | I²C SCL (e.g. `GPIO17`) |
 | `ADR`  | GND → address `0x28`, VCC → address `0x29`; left unconnected → `0x29` on the tested module |
 
 ```yaml
 i2c:
-  sda: GPIO21
-  scl: GPIO22
+  sda: GPIO16
+  scl: GPIO17
   frequency: 400kHz
 ```
+
+> On an ESP32-S3, avoid `GPIO19` / `GPIO20`: they are the USB D− / D+ pins and can hold the I²C bus low.
 
 ## Hub configuration (`bno055:`)
 

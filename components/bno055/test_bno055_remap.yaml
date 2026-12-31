@@ -33,8 +33,8 @@ logger:
   level: debug
 
 i2c:
-  sda: GPIO21
-  scl: GPIO22
+  sda: GPIO16
+  scl: GPIO17
   frequency: 400kHz
 
 bno055:
