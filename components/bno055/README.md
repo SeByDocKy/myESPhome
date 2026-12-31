@@ -158,14 +158,42 @@ across reboots:
   back to the chip while it is still in CONFIG mode, before switching to the fusion mode. The chip
   keeps calibrating on top of them, so they are a starting point, not a frozen value.
 
-Calibration procedure (Bosch):
+### How to calibrate
 
-| Sensor | How to calibrate |
-|--------|------------------|
-| Gyroscope | Leave the sensor still for a few seconds. |
-| Accelerometer | Place the sensor in 6 stable orientations (each axis up and down), pausing about 2 s each. |
-| Magnetometer | Move the sensor in a figure-eight in the air, away from motors, switching converters and ferrous parts. |
-| System | Follows once the three above are at 3. |
+![BNO055 calibration movements](docs/calibration.gif)
+
+*Illustration of the three movements. The real levels are published by the `calibration_*` sensors.*
+
+The chip calibrates itself in the background while it runs in a fusion mode (`NDOF`, `IMU`, …), so
+there is nothing to trigger: declare the four `calibration_*` sensors (see
+[`test_bno055_default.yaml`](test_bno055_default.yaml)), watch them, and move the board as below.
+Each level goes from `0` (uncalibrated) to `3` (fully calibrated).
+
+| Step | Sensor | What to do | Tips |
+|------|--------|------------|------|
+| 1 | Gyroscope (`calibration_gyroscope`) | Put the board down and leave it **completely still** for a few seconds. | Usually the first to reach 3. It drops back to 0 after a reboot and recovers as soon as the board rests again. |
+| 2 | Accelerometer (`calibration_accelerometer`) | Hold the board still in **6 stable positions**, one for each axis pointing up and down (±X, ±Y, ±Z), for about 2 s each, moving slowly between them. | Move slowly between positions, without shaking the board. |
+| 3 | Magnetometer (`calibration_magnetometer`) | Draw a slow **figure-eight in the air**, rotating the board around all its axes. | Do it away from motors, magnets, steel tables, speakers and switching power supplies . It is often the slowest one to reach 3. |
+| 4 | System (`calibration_system`) | Nothing to do. | It follows once the three sensors above are at 3. |
+
+Until the magnetometer is calibrated, `heading` is not reliable in `NDOF` mode (it will jump when the
+magnetometer level rises). `roll`, `pitch`, `gravity_*` and `linear_acceleration_*` only need the
+accelerometer and gyroscope.
+
+### Checking that the calibration is saved and restored
+
+1. Calibrate until all four levels are `3`. The hub logs
+   `Fully calibrated - saved calibration offsets to flash` once (log level `INFO`).
+2. Reboot the ESP (power-cycle or reset button).
+3. Right after boot, `calibration_accelerometer` and `calibration_magnetometer` should start above 0
+   instead of from scratch. The gyroscope level depends on whether the board is at rest.
+4. To see the boot message `Restored saved calibration offsets from flash`, read the logs through the
+   serial port (`esphome logs <file>.yaml --device COM3`): it is printed during `setup()`, before the
+   API connection is established, so `esphome logs` over Wi-Fi misses it.
+
+The chip keeps calibrating on top of the restored offsets, so the levels are a starting point and
+may not read `3/3/3/3` immediately. If the calibration later drops below `3/3/3/3` (typically the
+magnetometer next to a magnet) and then reaches it again, the offsets are saved again.
 
 ## Axis remapping
 
@@ -211,6 +239,8 @@ bno055/
 ├── text_sensor/
 │   ├── __init__.py              # system_status, system_error
 │   └── bno055_text_sensor.h     # BNO055TextSensor (Parented<BNO055Component>)
+├── docs/
+│   └── calibration.gif          # animated calibration procedure (used by this README)
 ├── test_bno055_default.yaml     # all entities, NDOF mode
 ├── test_bno055_remap.yaml       # IMU mode + axis remap, minimal entities
 └── README.md
