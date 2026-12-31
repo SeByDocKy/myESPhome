@@ -44,7 +44,7 @@ i2c:
 
 bno055:
   id: imu
-  address: 0x28                # 0x29 if the ADR pin is tied to VCC
+  address: 0x29                # ADR pin left unconnected (tested module); 0x28 if ADR is tied to GND
   operation_mode: NDOF         # IMU | COMPASS | M4G | NDOF_FMC_OFF | NDOF
   use_external_crystal: true   # false if the module has no external 32.768 kHz crystal
   save_calibration: true       # store the offsets in flash once calibration reaches 3/3/3/3

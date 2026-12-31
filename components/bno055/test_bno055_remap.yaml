@@ -39,7 +39,7 @@ i2c:
 
 bno055:
   id: imu
-  address: 0x28
+  address: 0x29                # ADR pin left unconnected (tested module); 0x28 if ADR is tied to GND
   operation_mode: IMU          # accelerometer + gyroscope fusion, no magnetometer (heading is relative)
   use_external_crystal: false
   update_interval: 200ms

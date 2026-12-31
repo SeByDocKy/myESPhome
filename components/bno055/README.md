@@ -39,7 +39,7 @@ external_components:
 | `GND`  | GND   |
 | `SDA`  | I²C SDA (e.g. `GPIO21`) |
 | `SCL`  | I²C SCL (e.g. `GPIO22`) |
-| `ADR`  | GND → address `0x28`, VCC → address `0x29` |
+| `ADR`  | GND → address `0x28`, VCC → address `0x29`; left unconnected → `0x29` on the tested module |
 
 ```yaml
 i2c:
@@ -53,7 +53,7 @@ i2c:
 ```yaml
 bno055:
   id: imu
-  address: 0x28
+  address: 0x29                # ADR left unconnected on the tested module; 0x28 if ADR is tied to GND
   operation_mode: NDOF
   use_external_crystal: true
   save_calibration: true
@@ -65,7 +65,7 @@ bno055:
 |------------------------|---------|---------|----------|-------------|
 | `id`                   | ID      | auto    | No       | ID of the hub, referenced by every sub-platform as `bno055_id`. |
 | `i2c_id`               | ID      | —       | No (inherited from `i2c.i2c_device_schema`) | The `i2c:` bus the BNO055 is wired to. |
-| `address`              | int     | `0x28`  | No       | I²C address: `0x28` (ADR low) or `0x29` (ADR high). |
+| `address`              | int     | `0x28`  | No       | I²C address: `0x28` (ADR low) or `0x29` (ADR high). With the `ADR` pin left unconnected, the module used for testing answers at `0x29`; on other boards a pull-down may give `0x28`, so scan the bus if unsure. |
 | `update_interval`      | time    | `60s`   | No       | How often the registers are read and published (standard `PollingComponent` option). Set it much lower for an IMU (`1s`, `200ms`, …). |
 | `operation_mode`       | enum    | `NDOF`  | No       | Fusion mode, see the table below. |
 | `use_external_crystal` | boolean | `true`  | No       | Use the external 32.768 kHz crystal (recommended by Bosch for accuracy). Set to `false` if your module has none. |
