@@ -68,6 +68,14 @@ struct BNO055CalibData {
   uint8_t bytes[OFFSETS_LEN];
 };
 
+bool offsets_are_empty(const uint8_t *bytes) {
+  for (size_t i = 0; i < OFFSETS_LEN; i++) {
+    if (bytes[i] != 0)
+      return false;
+  }
+  return true;
+}
+
 [[maybe_unused]] const char *sys_status_to_string(uint8_t status) {
   switch (status) {
     case 0:
@@ -175,7 +183,10 @@ void BNO055Component::setup() {
   if (this->restore_calibration_) {
     BNO055CalibData data;
     if (this->calibration_pref_.load(&data)) {
-      if (this->write_offsets_(data.bytes)) {
+      if (offsets_are_empty(data.bytes)) {
+        // Written by reset_calibration(): zeros are the chip's factory state, nothing to restore.
+        ESP_LOGD(TAG, "Saved calibration offsets are empty (calibration was reset)");
+      } else if (this->write_offsets_(data.bytes)) {
         ESP_LOGI(TAG, "Restored saved calibration offsets from flash");
       }
     } else {
@@ -302,6 +313,50 @@ void BNO055Component::maybe_save_calibration_() {
     this->calibration_saved_ = true;
   } else {
     ESP_LOGW(TAG, "Failed to save calibration offsets to flash");
+  }
+}
+
+void BNO055Component::save_calibration_now() {
+  if (!this->initialized_ || this->is_failed()) {
+    ESP_LOGW(TAG, "Cannot save calibration: the sensor is not initialized");
+    return;
+  }
+  BNO055CalibData data;
+  if (!this->read_offsets_(data.bytes)) {
+    ESP_LOGW(TAG, "Failed to read the calibration offsets from the chip");
+    return;
+  }
+  if (this->calibration_pref_.save(&data)) {
+    ESP_LOGI(TAG, "Saved the current calibration offsets to flash (levels: sys=%u gyro=%u accel=%u mag=%u)",
+             this->calib_system_, this->calib_gyro_, this->calib_accel_, this->calib_mag_);
+  } else {
+    ESP_LOGW(TAG, "Failed to save the calibration offsets to flash");
+  }
+}
+
+void BNO055Component::reset_calibration() {
+  if (!this->initialized_ || this->is_failed()) {
+    ESP_LOGW(TAG, "Cannot reset calibration: the sensor is not initialized");
+    return;
+  }
+  // The offset registers can only be written in CONFIG mode.
+  if (!this->write_operation_mode_(OperationMode::MODE_CONFIG))
+    return;
+  BNO055CalibData zeros{};  // value-initialized: all offsets and radii at 0
+  bool ok = this->write_offsets_(zeros.bytes);
+  // Leaving CONFIG mode restarts the fusion algorithm with the zeroed offsets.
+  if (!this->write_operation_mode_(this->operation_mode_))
+    ok = false;
+  // The preferences API has no erase: store zeros, which setup() treats as "nothing saved".
+  bool saved = this->calibration_pref_.save(&zeros);
+  // Block the automatic save until the levels have dropped below 3/3/3/3 and reached it again,
+  // otherwise zeros read back while the levels are still 3/3/3/3 would be saved as "calibrated".
+  this->calibration_saved_ = true;
+  if (ok) {
+    ESP_LOGI(TAG, "Calibration reset: offsets zeroed in the chip%s",
+             saved ? " and in flash" : " (flash write failed)");
+  } else {
+    ESP_LOGW(TAG, "Calibration reset failed: could not write the offsets to the chip");
   }
 }
 

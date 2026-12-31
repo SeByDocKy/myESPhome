@@ -94,6 +94,14 @@ class BNO055Component : public PollingComponent, public i2c::I2CDevice {
   void dump_config() override;
   float get_setup_priority() const override { return setup_priority::DATA; }
 
+  // --- Manual calibration control (called by the `button` platform) ---
+  // Reads the chip's current offsets and stores them in flash right now, even if the
+  // calibration levels are below 3/3/3/3.
+  void save_calibration_now();
+  // Zeroes the chip's offset registers (factory state) and overwrites the stored offsets with
+  // zeros, so the sensor recalibrates from scratch and nothing stale is restored at next boot.
+  void reset_calibration();
+
   // --- Entity registration (called from each platform's to_code, only
   //     compiled when that platform is actually used somewhere in the
   //     config -- hence the USE_xxx guards) ---

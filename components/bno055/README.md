@@ -3,7 +3,7 @@
 Native ESPHome integration for the **Bosch BNO055** (accelerometer + gyroscope +
 magnetometer with an on-chip sensor-fusion microcontroller) over I²C. It is
 a hub component (`BNO055Component`, a `PollingComponent` + `i2c::I2CDevice`) plus
-two sub-platforms (`sensor`, `text_sensor`), both parented to the hub via
+three sub-platforms (`sensor`, `text_sensor`, `button`), all parented to the hub via
 `Parented<BNO055Component>` — the same pattern used in [`ez1m`](../ez1m) and
 [`pcm3k6w`](../pcm3k6w).
 
@@ -18,6 +18,7 @@ Features:
 - Raw calibrated accelerometer / gyroscope / magnetometer vectors, chip temperature.
 - Per-sensor calibration status (0–3) and chip system status / error text.
 - **Calibration persistence**: offsets are saved to flash once the chip is fully calibrated and restored at boot.
+- **Calibration buttons**: save the current offsets on demand, or reset the calibration to start over.
 - **Axis remapping** for sensors that are not mounted in the standard orientation.
 
 ## Installation
@@ -141,6 +142,28 @@ text_sensor:
 
 A warning is also logged on every update while `SYS_STATUS` reports a system error.
 
+## `button:` platform
+
+```yaml
+button:
+  - platform: bno055
+    bno055_id: imu
+    save_calibration_now:
+      name: ${name}_save_calibration_now
+    reset_calibration:
+      name: ${name}_reset_calibration
+```
+
+| Key | Icon | Entity category | Action |
+|-----|------|-----------------|--------|
+| `save_calibration_now` | `mdi:content-save` | config | Reads the chip's current offsets and stores them in flash immediately, even if the levels are below 3/3/3/3. |
+| `reset_calibration` | `mdi:restart` | config | Zeroes the chip's offset registers (factory state) and overwrites the stored offsets with zeros, so the sensor recalibrates from scratch and nothing stale is restored at the next boot. |
+
+Both buttons briefly switch the chip to CONFIG mode and back (about 26 ms without data). After a
+reset, the automatic save stays blocked until the calibration levels have dropped below 3/3/3/3 and
+reached it again, so zeros are never saved as a "calibrated" state. If the levels never drop, press
+`save_calibration_now` once the board is calibrated.
+
 ## Calibration persistence
 
 The BNO055 calibrates itself continuously but starts from scratch after every power-up
@@ -222,10 +245,11 @@ block is present; otherwise the chip's default identity mapping stays in effect.
 
 ## Optional platforms
 
-Neither `sensor:` nor `text_sensor:` is required — declare only the platforms you need. The
+None of `sensor:`, `text_sensor:` and `button:` is required — declare only the platforms you need. The
 hub's code that references each platform's concrete type is wrapped in `#ifdef USE_SENSOR` /
 `#ifdef USE_TEXT_SENSOR` guards, so a config that only uses `sensor:` compiles fine without
-pulling in the `text_sensor` headers (and vice versa).
+pulling in the `text_sensor` headers (and vice versa). The `button:` platform only calls two public
+hub methods and needs no guard in the hub.
 
 ## Directory layout
 
@@ -239,6 +263,9 @@ bno055/
 ├── text_sensor/
 │   ├── __init__.py              # system_status, system_error
 │   └── bno055_text_sensor.h     # BNO055TextSensor (Parented<BNO055Component>)
+├── button/
+│   ├── __init__.py              # save_calibration_now, reset_calibration
+│   └── bno055_button.h          # two buttons forwarding to the hub (Parented<BNO055Component>)
 ├── docs/
 │   └── calibration.gif          # animated calibration procedure (used by this README)
 ├── test_bno055_default.yaml     # all entities, NDOF mode
@@ -249,9 +276,7 @@ bno055/
 ## Limitations
 
 - Units are fixed (m/s², °/s, degrees, °C); radians and the Android orientation convention are not exposed.
-- The calibration cannot be re-saved or erased on demand; a re-save only happens after calibration
-  drops below 3/3/3/3 and reaches it again. To discard saved offsets, set `restore_calibration: false`
-  for one boot and let the chip reach full calibration again, or erase the flash.
+- The preferences API cannot erase an entry, so `reset_calibration` stores zeros, which are ignored at boot.
 - Only the fusion modes are exposed in `operation_mode` (no accelerometer-only, gyroscope-only, … modes).
 
 ## License

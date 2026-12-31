@@ -136,3 +136,12 @@ text_sensor:
       name: ${name}_system_status
     system_error:
       name: ${name}_system_error
+
+button:
+
+  - platform: bno055
+    bno055_id: imu
+    save_calibration_now:
+      name: ${name}_save_calibration_now
+    reset_calibration:
+      name: ${name}_reset_calibration
