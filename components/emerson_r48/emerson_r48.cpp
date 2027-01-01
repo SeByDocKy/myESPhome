@@ -1,4 +1,5 @@
 #include "emerson_r48.h"
+#include "esphome/core/version.h"
 #include "esphome/core/application.h"
 #include "esphome/core/base_automation.h"
 #include "esphome/core/automation.h"
@@ -65,30 +66,23 @@ void EmersonR48Component::gimme5(){
 }
 
 void EmersonR48Component::setup() {
-  Automation<std::vector<uint8_t>, uint32_t, bool> *automation;
-  LambdaAction<std::vector<uint8_t>, uint32_t, bool> *lambdaaction;
-  canbus::CanbusTrigger *canbus_canbustrigger;
-
-  // catch all received messages
-  //canbus_canbustrigger = new canbus::CanbusTrigger(this->canbus, 0, 0, true);
- // canbus_canbustrigger->set_component_source(LOG_STR("canbus"));
-// App.register_component(canbus_canbustrigger);
-//  automation = new Automation<std::vector<uint8_t>, uint32_t, bool>(canbus_canbustrigger);
-//  auto cb = [this](std::vector<uint8_t> x, uint32_t can_id, bool remote_transmission_request) -> void {
-//    this->on_frame(can_id, remote_transmission_request, x);
-//  };
-//  lambdaaction = new LambdaAction<std::vector<uint8_t>, uint32_t, bool>(cb);
-//  automation->add_actions({lambdaaction});
-  
-    // enregistrer un callback global pour toutes les trames CAN
-  this->canbus->add_callback([this](uint32_t can_id, bool extended_id, bool rtr, const std::vector<uint8_t> &data) {
+  // Handler for every received CAN frame (no filtering).
+  auto handler = [this](uint32_t can_id, bool extended_id, bool rtr, const std::vector<uint8_t> &data) {
     ESP_LOGV(TAG, "callback canbus id=0x%08X ext=%d rtr=%d size=%d", can_id, extended_id, rtr, (int)data.size());
     this->on_frame(can_id, rtr, data);
 
-  set_max_output_current(2.5, true);
+    set_max_output_current(2.5, true);
+  };
 
-    
+#if ESPHOME_VERSION_CODE >= VERSION_CODE(2026, 12, 0)
+  // add_callback() is deprecated since ESPHome 2026.12 (CanbusTrigger was removed as well)
+  this->canbus->add_frame_callback([handler](const canbus::CanFrame &frame) {
+    handler(frame.can_id, frame.use_extended_id, frame.remote_transmission_request,
+            std::vector<uint8_t>(frame.data, frame.data + frame.payload_length()));
   });
+#else
+  this->canbus->add_callback(handler);
+#endif
 
 
   this->sendSync();
