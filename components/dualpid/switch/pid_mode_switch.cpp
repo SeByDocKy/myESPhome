@@ -5,9 +5,8 @@ namespace esphome::dualpid {
 	
 void PidModeSwitch::setup() {
   bool state;
-  #if ESPHOME_VERSION_CODE >= VERSION_CODE(2026, 9, 0)
-  // this->pref_ = global_preferences->make_preference<bool>(this->get_entity_key());
-  this->pref_ = global_preferences->make_preference<bool>(this->get_object_id_hash());
+  #if ESPHOME_VERSION_CODE >= VERSION_CODE(2026, 7, 0)
+  this->pref_ = this->make_entity_preference<bool>();
   #else
   this->pref_ = global_preferences->make_preference<bool>(this->get_object_id_hash());
   #endif
