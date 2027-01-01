@@ -1,9 +1,14 @@
+#include "esphome/core/version.h"
 #include "coeff_multiplier_select.h"
 
 namespace esphome::offsr {
 
 void CoeffMultiplierSelect::setup() {
+  #if ESPHOME_VERSION_CODE >= VERSION_CODE(2026, 7, 0)
+  this->pref_ = this->make_entity_preference<uint8_t>();
+  #else
   this->pref_ = global_preferences->make_preference<uint8_t>(this->get_object_id_hash());
+  #endif
   uint8_t index;
   if (!this->pref_.load(&index)) index = this->initial_index_;
 
