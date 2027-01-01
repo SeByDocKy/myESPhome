@@ -10,12 +10,11 @@ void STATISTICSComponent::setup() {
   float initial_value = 0;
 
   if (this->restore_) {
-	#if ESPHOME_VERSION_CODE >= VERSION_CODE(2026, 9, 0)
-    // this->pref_ = global_preferences->make_preference<float>(this->get_entity_key());
-	this->pref_ = global_preferences->make_preference<float>(this->get_object_id_hash());  
-    #else  
+    #if ESPHOME_VERSION_CODE >= VERSION_CODE(2026, 7, 0)
+    this->pref_ = this->make_entity_preference<float>();
+    #else
     this->pref_ = global_preferences->make_preference<float>(this->get_object_id_hash());
-	#endif 
+    #endif
     this->pref_.load(&initial_value);
   }
   this->publish_state_and_save(initial_value);
