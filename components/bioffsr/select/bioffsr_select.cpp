@@ -1,3 +1,4 @@
+#include "esphome/core/version.h"
 #include "bioffsr_select.h"
 #include "esphome/core/log.h"
 
@@ -11,7 +12,11 @@ void BioffsrSelect::setup() {
   if (this->traits.get_options().empty())
     return;
   uint8_t index;
+  #if ESPHOME_VERSION_CODE >= VERSION_CODE(2026, 7, 0)
+  this->pref_ = this->make_entity_preference<uint8_t>();
+  #else
   this->pref_ = global_preferences->make_preference<uint8_t>(this->get_object_id_hash());
+  #endif
   if (!this->pref_.load(&index))
     index = this->initial_index_;
   if (index >= this->traits.get_options().size())
