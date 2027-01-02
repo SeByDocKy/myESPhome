@@ -62,69 +62,322 @@ Check that the power limits are allowed where you live.
 
 ## Entities
 
+Every entity is optional: declare only what you need. With several batteries, add `samduo_id:` to each platform block.
+
 **Power sign: positive = charging, negative = discharging** (the opposite of the SAMDUO specification).
 Turn the `samduo_sign` switch on to get the SAMDUO convention (positive = discharging) instead. It applies to
 `ac.grid_power`, `ac.offgrid_power` and `power_setpoint`, and is kept in flash across reboots. Toggling it does not
 change what the battery is doing. The outputs, `battery_status` and the power limits are not affected.
 
+The examples below assume `substitutions: { name: samduo }`.
+
 ### Sensors
 
-| Key | Unit | Notes |
-|---|---|---|
-| `ac.grid_power` | W | signed |
-| `ac.offgrid_power` | W | signed |
-| `ac.grid_voltage`, `ac.offgrid_voltage` | V | |
-| `ac.grid_frequency` | Hz | |
-| `ac.energy_charged`, `ac.energy_discharged` | kWh | |
-| `battery.soc`, `battery.soh` | % | |
-| `battery.voltage` | V | scale to be checked on a real battery |
-| `temperature_1`, `temperature_2` | °C | |
-| `inverter_state`, `error_code` | | raw codes, 0 = normal |
-| `control_time_left` | s | remaining time of the setpoint |
+Refreshed every `poll_interval`. All are set to *unknown* when the battery stops answering.
+
+| Key | Unit | Battery field | Description |
+|---|---|---|---|
+| `ac.grid_power` | W | `inv_gridp` | Power exchanged on the AC plug, signed |
+| `ac.offgrid_power` | W | `inv_offgridp` | Power of the backup (off-grid) output, signed |
+| `ac.grid_voltage` | V | `inv_gridv` | Grid voltage |
+| `ac.offgrid_voltage` | V | `inv_offgridv` | Backup output voltage |
+| `ac.grid_frequency` | Hz | `inv_gridf` | Grid frequency |
+| `ac.energy_charged` | kWh | `inv_gridAcwh` | Total energy taken from the grid |
+| `ac.energy_discharged` | kWh | `inv_gridAdwh` | Total energy returned to the grid |
+| `battery.soc` | % | `bms_soc` | State of charge |
+| `battery.soh` | % | `bms_soh` | State of health |
+| `battery.voltage` | V | `bms_vol` | Battery voltage, scale to be checked on a real battery |
+| `temperature_1`, `temperature_2` | °C | `inv_temp1`, `inv_temp2` | Inverter temperatures |
+| `inverter_state` | | `inv_state` | Raw code, 0 = normal |
+| `error_code` | | `inv_err1` | Raw code, 0 = no error |
+| `control_time_left` | s | `timeLeft` | Time before the current setpoint expires, read while in control |
+
+```yaml
+sensor:
+  - platform: samduo
+    ac:
+      grid_power:
+        name: ${name}_grid_power
+      energy_charged:
+        name: ${name}_energy_charged
+      energy_discharged:
+        name: ${name}_energy_discharged
+    battery:
+      soc:
+        name: ${name}_soc
+        id: battery_soc
+    temperature_1:
+      name: ${name}_temperature_1
+    control_time_left:
+      name: ${name}_control_time_left
+```
+
+`energy_charged` and `energy_discharged` can be used directly in the Home Assistant energy dashboard.
 
 ### Text sensors
 
-| Key | Notes |
+| Key | Values |
 |---|---|
-| `serial_number` | |
-| `inverter_status` | `Normal` or `Unknown (n)` |
-| `battery_status` | `Charging`, `Discharging`, `Idle` |
-| `inverter_version`, `bms_version`, `ems_version` | |
+| `serial_number` | Learned from the first answer |
+| `inverter_status` | `Normal`, or `Unknown (n)` |
+| `battery_status` | `Charging`, `Discharging`, `Idle` (within ±10 W) |
+| `inverter_version`, `bms_version`, `ems_version` | Firmware versions |
+
+```yaml
+text_sensor:
+  - platform: samduo
+    battery_status:
+      name: ${name}_battery_status
+    serial_number:
+      name: ${name}_serial_number
+```
 
 ### Binary sensors
 
-| Key | Notes |
+| Key | On when |
 |---|---|
-| `connected` | off after 3 unanswered requests or a lost link |
-| `external_control_blocked` | setpoint not followed, check *HEMS Managed* |
+| `connected` | The battery answers (off after 3 unanswered requests or a lost link) |
+| `external_control_blocked` | The measured power does not follow the setpoint: check *HEMS Managed* in the app |
+
+```yaml
+binary_sensor:
+  - platform: samduo
+    connected:
+      name: ${name}_connected
+    external_control_blocked:
+      name: ${name}_external_control_blocked
+      on_press:
+        - logger.log:
+            level: WARN
+            format: "Setpoint ignored: turn HEMS Managed off in the SAMDUO app"
+```
 
 ### Numbers
 
-| Key | Notes |
-|---|---|
-| `power_setpoint` | W, takes control of the battery; range is ± the larger limit, then clamped per direction |
+| Key | Unit | Description |
+|---|---|---|
+| `power_setpoint` | W | Takes control of the battery. The range is ± the larger limit, the value is then clamped per direction |
+
+Writing `0` keeps control and holds the battery at rest. Use `release_control` to give it back.
+
+```yaml
+number:
+  - platform: samduo
+    power_setpoint:
+      name: ${name}_power_setpoint
+      id: setpoint
+```
 
 ### Switches
 
-| Key | Notes |
-|---|---|
-| `backup` | off-grid backup output |
-| `samduo_sign` | off by default; on: SAMDUO power sign (positive = discharging) |
+| Key | Default | Description |
+|---|---|---|
+| `backup` | read from the battery | Backup (off-grid) output |
+| `samduo_sign` | off, kept in flash | On: SAMDUO power sign (positive = discharging) |
+
+```yaml
+switch:
+  - platform: samduo
+    backup:
+      name: ${name}_backup
+    samduo_sign:
+      name: ${name}_samduo_sign
+```
 
 ### Buttons
 
-| Key | Notes |
+| Key | Action |
 |---|---|
-| `release_control` | 0 W for 5 s, then the battery is on its own again |
+| `release_control` | Sends 0 W for 5 s, then stops driving the battery |
+
+```yaml
+button:
+  - platform: samduo
+    release_control:
+      name: ${name}_release_control
+      id: release
+```
+
+After a release, turn *HEMS Managed* back on in the app if you want the battery's own self-consumption.
 
 ### Outputs
 
-| Key | Notes |
-|---|---|
-| `charge_power` | 0..1 of `max_charge_power` |
-| `discharge_power` | 0..1 of `max_discharge_power` |
+Float outputs for regulation components. Both are combined into one signed setpoint: `charge - discharge`.
 
-The two outputs are combined into one signed setpoint. Any write, even 0, takes control of the battery.
+| Key | Level 0..1 maps to |
+|---|---|
+| `charge_power` | 0 .. `max_charge_power` |
+| `discharge_power` | 0 .. `max_discharge_power` |
+
+Any write, even 0, takes control of the battery.
+
+```yaml
+output:
+  - platform: samduo
+    charge_power:
+      id: samduo_charge_output
+    discharge_power:
+      id: samduo_discharge_output
+```
+
+## Examples
+
+The examples use the ids `setpoint`, `release` and `battery_soc` declared above, and the default sign
+(`samduo_sign` off). They have not been tried on a real battery.
+
+### Charge at night, discharge in the evening
+
+```yaml
+time:
+  - platform: sntp
+    on_time:
+      - seconds: 0
+        minutes: 0
+        hours: 2
+        then:
+          - number.set:
+              id: setpoint
+              value: 600      # charge
+      - seconds: 0
+        minutes: 0
+        hours: 6
+        then:
+          - button.press: release
+      - seconds: 0
+        minutes: 0
+        hours: 19
+        then:
+          - if:
+              condition:
+                sensor.in_range:
+                  id: battery_soc
+                  above: 20
+              then:
+                - number.set:
+                    id: setpoint
+                    value: -400   # discharge
+      - seconds: 0
+        minutes: 0
+        hours: 23
+        then:
+          - button.press: release
+```
+
+### Zero injection from a grid meter
+
+The meter here comes from Home Assistant, positive when importing. The script releases the battery if the meter
+stops reporting: without it, the last setpoint would be refreshed for ever.
+
+```yaml
+sensor:
+  - platform: homeassistant
+    entity_id: sensor.grid_power        # your meter
+    id: house_grid_power
+    filters:
+      - throttle: 3s                    # give the battery time to react
+    on_value:
+      then:
+        - if:
+            condition:
+              lambda: return !std::isnan(x);
+            then:
+              - script.execute: meter_watchdog
+              - number.set:
+                  id: setpoint
+                  value: !lambda |-
+                    const float target = 20.0f;   // keep a small import
+                    const float gain = 0.5f;      // lower it if the power oscillates
+                    const float current = std::isnan(id(setpoint).state) ? 0.0f : id(setpoint).state;
+                    return clamp(current - gain * (x - target), -800.0f, 800.0f);
+
+script:
+  - id: meter_watchdog
+    mode: restart
+    then:
+      - delay: 30s
+      - button.press: release
+```
+
+### Manual test of the outputs
+
+```yaml
+number:
+  - platform: template
+    name: ${name}_charge_level
+    min_value: 0
+    max_value: 100
+    step: 5
+    unit_of_measurement: "%"
+    optimistic: true
+    on_value:
+      then:
+        - output.set_level:
+            id: samduo_charge_output
+            level: !lambda return x / 100.0f;
+```
+
+### From Home Assistant
+
+The number can be driven by any automation. Adapt the entity id to yours.
+
+```yaml
+automation:
+  - alias: Samduo solar charge
+    trigger:
+      - platform: time
+        at: "12:00:00"
+    action:
+      - service: number.set_value
+        target:
+          entity_id: number.samduo_power_setpoint
+        data:
+          value: 500
+```
+
+### Two batteries
+
+One bus and one hub per battery. Every platform block then needs its `samduo_id`.
+
+```yaml
+tcp_uart:
+  - id: uart_a
+    host: 192.168.1.70
+    port: 3335
+  - id: uart_b
+    host: 192.168.1.71
+    port: 3335
+
+samduo:
+  - id: battery_a
+    uart_id: uart_a
+    framing: json
+  - id: battery_b
+    uart_id: uart_b
+    framing: json
+
+sensor:
+  - platform: samduo
+    samduo_id: battery_a
+    battery:
+      soc:
+        name: ${name}_a_soc
+  - platform: samduo
+    samduo_id: battery_b
+    battery:
+      soc:
+        name: ${name}_b_soc
+```
+
+## Troubleshooting
+
+| Symptom | Check |
+|---|---|
+| `connected` stays off | IP address; no other client on port 3335 (Home Assistant integration, second ESP32) |
+| Setpoint accepted but nothing happens | *HEMS Managed* off in the app; battery not full or empty |
+| Power lower than requested | Limits set in the app and `max_charge_power` / `max_discharge_power` |
+| RS485 silent | A / B swapped; DE/RE (`flow_control_pin`); 115200 baud; RS485 exists on E6000 / E6000H only |
+
+`logger: level: VERBOSE` shows every JSON message sent and received.
 
 ## How control works
 
