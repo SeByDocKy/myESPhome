@@ -18,6 +18,18 @@ static const char *const TAG = "ryuw122";
 void RYUW122Component::setup() {
   ESP_LOGCONFIG(TAG, "Setting up RYUW122...");
   this->rx_buffer_.reserve(MAX_RX_BUFFER);
+
+  if (this->reset_pin_ != nullptr) {
+    // The module may not start cleanly on its own: pulse NRST (active low), then give it time to boot
+    // before the first AT command.
+    this->reset_pin_->setup();
+    this->reset_pin_->digital_write(false);
+    this->set_timeout("nrst_release", this->reset_pulse_ms_, [this]() {
+      this->reset_pin_->digital_write(true);
+      this->set_timeout("boot_delay", this->boot_delay_ms_, [this]() { this->advance_setup_(); });
+    });
+    return;
+  }
   this->advance_setup_();
 }
 
@@ -27,27 +39,27 @@ void RYUW122Component::advance_setup_() {
   switch (this->setup_state_) {
     case SetupState::BEGIN:
       this->setup_state_ = SetupState::SET_MODE;
-      this->enqueue_command_("AT");
+      this->enqueue_command_("AT", SETUP_RETRIES);
       break;
     case SetupState::SET_MODE:
       snprintf(buf, sizeof(buf), "AT+MODE=%d", static_cast<int>(this->mode_));
-      this->enqueue_command_(buf);
+      this->enqueue_command_(buf, SETUP_RETRIES);
       this->setup_state_ = SetupState::SET_NETWORKID;
       break;
     case SetupState::SET_NETWORKID:
       snprintf(buf, sizeof(buf), "AT+NETWORKID=%s", this->network_id_.c_str());
-      this->enqueue_command_(buf);
+      this->enqueue_command_(buf, SETUP_RETRIES);
       this->setup_state_ = SetupState::SET_ADDRESS;
       break;
     case SetupState::SET_ADDRESS:
       snprintf(buf, sizeof(buf), "AT+ADDRESS=%s", this->address_.c_str());
-      this->enqueue_command_(buf);
+      this->enqueue_command_(buf, SETUP_RETRIES);
       this->setup_state_ = SetupState::SET_CPIN;
       break;
     case SetupState::SET_CPIN:
       if (this->has_password_) {
         snprintf(buf, sizeof(buf), "AT+CPIN=%s", this->password_.c_str());
-        this->enqueue_command_(buf);
+        this->enqueue_command_(buf, SETUP_RETRIES);
       }
       this->setup_state_ = SetupState::SET_CHANNEL;
       if (!this->has_password_) {
@@ -57,27 +69,27 @@ void RYUW122Component::advance_setup_() {
       break;
     case SetupState::SET_CHANNEL:
       snprintf(buf, sizeof(buf), "AT+CHANNEL=%d", this->channel_);
-      this->enqueue_command_(buf);
+      this->enqueue_command_(buf, SETUP_RETRIES);
       this->setup_state_ = SetupState::SET_BANDWIDTH;
       break;
     case SetupState::SET_BANDWIDTH:
       snprintf(buf, sizeof(buf), "AT+BANDWIDTH=%d", this->bandwidth_);
-      this->enqueue_command_(buf);
+      this->enqueue_command_(buf, SETUP_RETRIES);
       this->setup_state_ = SetupState::SET_CRFOP;
       break;
     case SetupState::SET_CRFOP:
       snprintf(buf, sizeof(buf), "AT+CRFOP=%d", this->tx_power_);
-      this->enqueue_command_(buf);
+      this->enqueue_command_(buf, SETUP_RETRIES);
       this->setup_state_ = SetupState::SET_CAL;
       break;
     case SetupState::SET_CAL:
       snprintf(buf, sizeof(buf), "AT+CAL=%d", this->calibration_);
-      this->enqueue_command_(buf);
+      this->enqueue_command_(buf, SETUP_RETRIES);
       this->setup_state_ = SetupState::SET_RSSI;
       break;
     case SetupState::SET_RSSI:
       snprintf(buf, sizeof(buf), "AT+RSSI=%d", this->rssi_enable_ ? 1 : 0);
-      this->enqueue_command_(buf);
+      this->enqueue_command_(buf, SETUP_RETRIES);
       this->setup_state_ = SetupState::SET_TAGD;
       break;
     case SetupState::SET_TAGD:
@@ -85,7 +97,7 @@ void RYUW122Component::advance_setup_() {
       if (this->mode_ == RYUW122_MODE_TAG) {
         snprintf(buf, sizeof(buf), "AT+TAGD=%u,%u", (unsigned) this->tag_rf_enable_ms_,
                  (unsigned) this->tag_rf_disable_ms_);
-        this->enqueue_command_(buf);
+        this->enqueue_command_(buf, SETUP_RETRIES);
       }
       this->setup_state_ = SetupState::DONE;
       break;
@@ -99,8 +111,8 @@ void RYUW122Component::advance_setup_() {
 // Command queue / rate limiting
 // ----------------------------------------------------------------------
 
-void RYUW122Component::enqueue_command_(const std::string &cmd) {
-  this->command_queue_.push_back({cmd});
+void RYUW122Component::enqueue_command_(const std::string &cmd, uint8_t retries) {
+  this->command_queue_.push_back({cmd, retries});
 }
 
 void RYUW122Component::send_next_command_() {
@@ -161,15 +173,21 @@ void RYUW122Component::loop() {
              this->command_queue_.empty() ? "?" : this->command_queue_.front().command.c_str());
     this->waiting_for_response_ = false;
     if (++this->consecutive_timeouts_ == 3) {
-      ESP_LOGE(TAG, "No valid reply from the module after 3 commands: check power (3V3), TX/RX crossing "
-                    "(ESP TX -> module RXD, ESP RX -> module TXD), common GND and the module baud rate");
+      ESP_LOGE(TAG, "No valid reply from the module after 3 attempts: check power (3V3), TX/RX crossing "
+                    "(ESP TX -> module RXD, ESP RX -> module TXD), common GND, the module baud rate and "
+                    "connect NRST to a GPIO (reset_pin option)");
     }
-    if (!this->command_queue_.empty())
-      this->command_queue_.pop_front();
-    // Setup commands still need to progress even after a timeout, otherwise
-    // a single dropped reply would stall configuration forever.
-    if (this->setup_state_ != SetupState::DONE)
-      this->advance_setup_();
+    if (!this->command_queue_.empty() && this->command_queue_.front().retries_left > 0) {
+      // The module can be busy writing its flash: retry the same command.
+      this->command_queue_.front().retries_left--;
+    } else {
+      if (!this->command_queue_.empty())
+        this->command_queue_.pop_front();
+      // Setup commands still need to progress even after a timeout, otherwise
+      // a single dropped reply would stall configuration forever.
+      if (this->setup_state_ != SetupState::DONE)
+        this->advance_setup_();
+    }
   }
 
   this->send_next_command_();
@@ -412,6 +430,7 @@ void RYUW122Component::dump_config() {
                                                     : "SLEEP");
   ESP_LOGCONFIG(TAG, "  Network ID: %s", this->network_id_.c_str());
   ESP_LOGCONFIG(TAG, "  Address: %s", this->address_.c_str());
+  LOG_PIN("  Reset Pin (NRST): ", this->reset_pin_);
   ESP_LOGCONFIG(TAG, "  Password set: %s", YESNO(this->has_password_));
   ESP_LOGCONFIG(TAG, "  Channel: %d", this->channel_);
   ESP_LOGCONFIG(TAG, "  Bandwidth: %s", this->bandwidth_ == 1 ? "6.8 Mbps" : "850 Kbps");

@@ -1,30 +1,38 @@
-# ryuw122 — composant ESPHome pour le module UWB REYAX RYUW122
+# ryuw122
 
-Composant natif ESPHome pour piloter le module UWB (Ultra-Wideband) REYAX
-RYUW122 en UART via jeu de commandes AT, en mode **ANCHOR** ou **TAG**.
+Native ESPHome component for the REYAX **RYUW122** UWB (ultra-wideband) ranging module, driven over UART with AT commands.
+The module runs as an **ANCHOR** (outputs the distance to a TAG) or as a **TAG** (answers the anchors); data can travel in both directions.
 
-Basé sur le même socle architectural que le composant `rylr998` :
-- Parsing UART non bloquant, ligne par ligne (`\r\n`).
-- File d'attente de commandes AT avec rate-limiting (une commande à la fois,
-  attente du `+OK`/`+ERR` avant d'envoyer la suivante) pour ne pas saturer
-  le petit buffer RX du module.
-- Timeout de commande (1.5s) pour ne jamais rester bloqué si le module ne
-  répond pas (mauvais baud rate, module en sommeil, etc.).
-- Machine à état de configuration au boot qui pousse séquentiellement
-  MODE → NETWORKID → ADDRESS → CPIN → CHANNEL → BANDWIDTH → CRFOP → CAL →
-  RSSI → TAGD.
+All settings are pushed to the module at boot, one AT command at a time (waiting for `+OK`, with up to 3 attempts per command), so the module's small UART buffer is never flooded.
+
+## Hardware notes
+
+| RYUW122 pin | ESP32 | Notes |
+|---|---|---|
+| VDD | 3V3 | 2.4 - 3.6 V. The bare module has no regulator: never use 5 V. |
+| GND | GND | Common ground. |
+| TXD | UART RX pin | Replies and distances. |
+| RXD | UART TX pin | AT commands. |
+| NRST | any GPIO | Active low. **Use `reset_pin`**: on ESP32 the module may stay silent without a reset pulse at boot. |
+| PA7 | - | Output: high while the TAG radio is enabled (`AT+TAGD`). Can be left unconnected. |
+
+### Example pinout (ESP32-S3-DevKitC-1)
+
+This is the wiring used by [test_ryuw122_esp32s3.yaml](test_ryuw122_esp32s3.yaml):
+
+| RYUW122 pin | ESP32-S3 pin | YAML option |
+|---|---|---|
+| VDD | 3V3 | - |
+| GND | GND | - |
+| TXD | GPIO16 | `uart: rx_pin` (with `mode: INPUT_PULLUP`) |
+| RXD | GPIO17 | `uart: tx_pin` |
+| NRST | GPIO5 | `ryuw122: reset_pin` |
+| PA7 | not connected | - |
+
+Cross the data wires (ESP TX to module RXD, ESP RX to module TXD). The pin order on small breakout boards may be mirrored between the two faces: check the silkscreen.
+An unconnected or unpowered TXD line floats and produces random bytes on the ESP RX pin; enabling the internal pull-up on `rx_pin` makes the line idle high and the noise disappear.
 
 ## Installation
-
-```yaml
-external_components:
-  - source:
-      type: local
-      path: components   # dossier contenant ryuw122/
-    components: [ryuw122]
-```
-
-Ou directement depuis GitHub une fois poussé sur ton repo `myESPhome` :
 
 ```yaml
 external_components:
@@ -32,152 +40,126 @@ external_components:
     components: [ryuw122]
 ```
 
-## Exemple ANCHOR (reçoit les distances)
+## Configuration
 
 ```yaml
 uart:
-  id: uart_ryuw122
-  tx_pin: GPIO21
-  rx_pin: GPIO20
+  id: uart_uwb
+  tx_pin: GPIO17
+  rx_pin:
+    number: GPIO16
+    mode: INPUT_PULLUP
   baud_rate: 115200
 
 ryuw122:
-  id: ryuw122_1
-  uart_id: uart_ryuw122
+  id: uwb
+  uart_id: uart_uwb
+  reset_pin: GPIO5
   mode: ANCHOR
   network_id: "REYAX123"
-  address: "REYAX003"
-  password: "FABC0002EEDCAA90FABC0002EEDCAA90"   # AT+CPIN, 32 caractères hexa
-  channel: 5             # 5 = 6489.6MHz, 9 = 7987.2MHz
-  bandwidth: 850KBPS     # 850KBPS ou 6.8MBPS
-  tx_power: 5            # 0=-65dBm ... 5=-32dBm
-  calibration: 0         # AT+CAL, correction en cm (-100 à +100)
-  rssi_enable: true
+  address: "ANCHOR01"
+  password: "FABC0002EEDCAA90FABC0002EEDCAA90"
+```
 
-  on_anchor_rcv:
-    - logger.log:
-        format: "TAG %s -> %s, distance=%.1fcm rssi=%d"
-        args: ["tag_address.c_str()", "payload.c_str()", "distance", "rssi"]
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `mode` | `TAG`, `ANCHOR`, `SLEEP` | `TAG` | `AT+MODE` (0 = TAG, 1 = ANCHOR, 2 = sleep). |
+| `network_id` | string | `REYAX123` | `AT+NETWORKID`, 1-8 ASCII characters. Only modules with the same ID talk to each other. |
+| `address` | string | `DAVID123` | `AT+ADDRESS`, 1-8 ASCII characters, unique per module. |
+| `password` | string | none | `AT+CPIN`, 32 hexadecimal characters (AES128 key), identical on all modules of the network. |
+| `channel` | `5`, `9` | `5` | `AT+CHANNEL`: 5 = 6489.6 MHz, 9 = 7987.2 MHz. |
+| `bandwidth` | `850KBPS`, `6.8MBPS` | `850KBPS` | `AT+BANDWIDTH`, data rate. |
+| `tx_power` | 0 - 5 | `5` | `AT+CRFOP`: 5 = -32 dBm (maximum, best range) ... 0 = -65 dBm. |
+| `calibration` | -100 - 100 | `0` | `AT+CAL`, distance correction in cm. |
+| `rssi_enable` | boolean | `true` | `AT+RSSI`, append the RSSI to received frames. |
+| `tag_rf_enable_ms` | 0 - 28000 | `0` | `AT+TAGD`, RF-on time of a TAG (0 = always on). Only sent in TAG mode. |
+| `tag_rf_disable_ms` | 0 - 28000 | `0` | `AT+TAGD`, RF-off time of a TAG. The ANCHOR must send during the TAG RF-on windows. |
+| `reset_pin` | pin | none | GPIO wired to NRST. Pulsed low at boot. |
+| `reset_duration` | time | `100ms` | Length of the low pulse on `reset_pin`. |
+| `boot_delay` | time | `1s` | Wait after the reset pulse before the first AT command. |
 
+Settings are stored in the module flash by the AT commands; they are re-applied at every boot.
+
+## Sensors
+
+| Key | Unit | Description |
+|---|---|---|
+| `distance` | cm | Distance to the TAG, updated on every `+ANCHOR_RCV` (ANCHOR only). |
+| `rssi` | dBm | Signal strength of the last received frame (needs `rssi_enable: true`). |
+
+```yaml
 sensor:
   - platform: ryuw122
-    ryuw122_id: ryuw122_1
+    ryuw122_id: uwb
     distance:
-      name: "Distance UWB"
+      name: ${name}_distance
     rssi:
-      name: "RSSI UWB"
+      name: ${name}_rssi
+```
 
+## Text sensors
+
+| Key | Description |
+|---|---|
+| `last_data` | Last ASCII payload received. |
+
+```yaml
 text_sensor:
   - platform: ryuw122
-    ryuw122_id: ryuw122_1
+    ryuw122_id: uwb
     last_data:
-      name: "Dernière donnée UWB"
+      name: ${name}_last_data
+```
 
-# Interroge périodiquement le TAG pour obtenir la distance
+## Triggers
+
+| Trigger | Variables | Description |
+|---|---|---|
+| `on_anchor_rcv` | `tag_address` (string), `payload` (string), `distance` (float, cm), `rssi` (int, dBm) | ANCHOR received a frame from a TAG. |
+| `on_tag_rcv` | `payload` (string), `rssi` (int, dBm) | TAG received a frame from an ANCHOR. |
+
+## Actions
+
+| Action | Description |
+|---|---|
+| `ryuw122.anchor_send` | `AT+ANCHOR_SEND`: send a payload to a TAG (`tag_address`, `payload`). The TAG answers and the ANCHOR computes the distance. |
+| `ryuw122.tag_send` | `AT+TAG_SEND`: store a payload in the TAG, to be read by the ANCHOR. |
+
+```yaml
 interval:
   - interval: 1s
     then:
       - ryuw122.anchor_send:
-          id: ryuw122_1
-          tag_address: "DAVID123"
+          id: uwb
+          tag_address: "TAG00001"
           payload: "PING"
 ```
 
-## Exemple TAG
+The payload is ASCII, 12 bytes maximum. The payload length of the ANCHOR and of the TAG must not differ by more than 3 bytes, otherwise the distance may not be computed (pad with null bytes if needed).
+Sends are ignored until the module configuration is finished, and at most 4 commands are queued.
 
-```yaml
-ryuw122:
-  id: ryuw122_1
-  uart_id: uart_ryuw122
-  mode: TAG
-  network_id: "REYAX123"
-  address: "DAVID123"
-  password: "FABC0002EEDCAA90FABC0002EEDCAA90"
-  # Duty cycle RF pour économiser l'énergie (0,0 = RF toujours actif)
-  tag_rf_enable_ms: 1000
-  tag_rf_disable_ms: 1000
+## Examples
 
-  on_tag_rcv:
-    - logger.log:
-        format: "Reçu de l'ANCHOR: %s (rssi=%d)"
-        args: ["payload.c_str()", "rssi"]
+Complete, ready to flash examples on an ESP32-S3:
 
-  on_...   # rien de spécifique requis, le TAG répond automatiquement
-           # aux requêtes AT+ANCHOR_SEND et calcule la distance côté ANCHOR
-```
+- [test_ryuw122_esp32s3.yaml](test_ryuw122_esp32s3.yaml): ANCHOR that polls a TAG and publishes distance, RSSI and last payload (the TAG variant is given as comments).
 
-## Options de configuration
+## Troubleshooting
 
-| Clé                  | Type    | Défaut      | Description                                             |
-|----------------------|---------|-------------|----------------------------------------------------------|
-| `mode`               | enum    | `TAG`       | `TAG`, `ANCHOR` ou `SLEEP` (AT+MODE)                     |
-| `network_id`         | string  | `REYAX123`  | 1–8 caractères ASCII (AT+NETWORKID)                      |
-| `address`            | string  | `DAVID123`  | 1–8 caractères ASCII, adresse unique du module (AT+ADDRESS) |
-| `password`           | string  | (aucun)     | 32 caractères hexadécimaux, clé AES128 (AT+CPIN)         |
-| `channel`            | int     | `5`         | `5` (6489.6MHz) ou `9` (7987.2MHz) (AT+CHANNEL)          |
-| `bandwidth`          | enum    | `850KBPS`   | `850KBPS` ou `6.8MBPS` (AT+BANDWIDTH)                    |
-| `tx_power`           | int     | `5`         | 0 à 5, voir tableau AT+CRFOP                             |
-| `calibration`        | int     | `0`         | -100 à 100 cm, correction de distance (AT+CAL)           |
-| `rssi_enable`        | bool    | `true`      | Active le RSSI dans les trames RCV (AT+RSSI)             |
-| `tag_rf_enable_ms`   | int     | `0`         | Durée RF active du TAG, ms (AT+TAGD, 1er paramètre)      |
-| `tag_rf_disable_ms`  | int     | `0`         | Durée RF inactive du TAG, ms (AT+TAGD, 2e paramètre)     |
+| Log | Meaning |
+|---|---|
+| `Timeout waiting for response to: AT` | The module does not answer. Check power, wiring, baud rate and `reset_pin`. |
+| `RX buffer overflow ... (first bytes: 00:00:...)` | Only noise on the RX line: floating or wrong RX pin, or wrong baud rate. |
+| `module configuration not finished, command dropped` | A send was requested before the boot configuration ended. |
 
-## Triggers
+## License
 
-- `on_anchor_rcv` (côté ANCHOR uniquement) : variables `tag_address` (string),
-  `payload` (string), `distance` (float, cm), `rssi` (int, dBm).
-- `on_tag_rcv` (côté TAG uniquement) : variables `payload` (string),
-  `rssi` (int, dBm).
+MIT License
 
-## Actions
+Copyright (c) e-2-nomy
 
-- `ryuw122.tag_send`: envoie des données depuis un TAG (`AT+TAG_SEND`).
-  ```yaml
-  - ryuw122.tag_send:
-      id: ryuw122_1
-      payload: "HELLO"
-  ```
-- `ryuw122.anchor_send`: envoie des données à un TAG donné et déclenche le
-  calcul de distance (`AT+ANCHOR_SEND`).
-  ```yaml
-  - ryuw122.anchor_send:
-      id: ryuw122_1
-      tag_address: "DAVID123"
-      payload: "PING"
-  ```
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
 
-`payload` fait au maximum 12 octets ASCII (limite matérielle du module).
-D'après la doc REYAX, la différence de longueur de payload entre ANCHOR et
-TAG ne doit pas dépasser 3 octets, sous peine de fausser le calcul de
-distance — complète avec des octets nuls si besoin.
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
-## Capteurs disponibles
-
-- `sensor` `distance` (cm) : mis à jour à chaque `+ANCHOR_RCV` (ANCHOR
-  uniquement).
-- `sensor` `rssi` (dBm) : mis à jour à chaque trame reçue (ANCHOR ou TAG),
-  seulement si `rssi_enable: true`.
-- `text_sensor` `last_data` : dernière charge utile ASCII reçue.
-
-## Notes d'implémentation
-
-- Le parsing de `+ANCHOR_RCV`/`+TAG_RCV` utilise la longueur de payload
-  annoncée dans la trame pour découper le champ `<DATA>` de façon fiable,
-  plutôt qu'un simple `split(',')`, car les données ASCII peuvent en théorie
-  contenir des virgules.
-- `AT+CPIN` est marqué comme champ sensible (`cv.sensitive`) : il est
-  automatiquement masqué dans les logs de configuration ESPHome.
-- Testé avec succès en validation de configuration ESPHome et génération de
-  code C++ (`esphome config` / `esphome compile` jusqu'à l'étape de
-  compilation firmware, qui nécessite le toolchain PlatformIO complet côté
-  utilisateur final).
-
-## Limitations connues / TODO
-
-- Pas encore de gestion du mode `SLEEP` au-delà du simple `AT+MODE=2`
-  (pas de réveil programmatique documenté dans la doc AT fournie).
-- `AT+IPR` (changement de baud rate à chaud) n'est pas exposé en YAML pour
-  éviter de désynchroniser le composant `uart:` d'ESPHome — modifie plutôt
-  `baud_rate:` du bloc `uart:` directement si tu changes celui du module.
-- `AT+UID?` (UID 96 bits) n'est pas encore exposé en YAML ; peut être ajouté
-  facilement en `text_sensor` si besoin.
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.

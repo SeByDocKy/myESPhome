@@ -2,6 +2,7 @@
 
 #include "esphome/core/component.h"
 #include "esphome/core/automation.h"
+#include "esphome/core/gpio.h"
 #include "esphome/components/uart/uart.h"
 
 #ifdef USE_SENSOR
@@ -30,6 +31,7 @@ enum RYUW122Mode {
 // the module's small UART RX buffer.
 struct RYUW122PendingCommand {
   std::string command;
+  uint8_t retries_left{0};  // extra attempts after a timeout (setup commands only)
 };
 
 class RYUW122Component : public uart::UARTDevice, public Component {
@@ -49,6 +51,11 @@ class RYUW122Component : public uart::UARTDevice, public Component {
   void set_tx_power(int power) { this->tx_power_ = power; }
   void set_calibration(int cal) { this->calibration_ = cal; }
   void set_rssi_enable(bool enable) { this->rssi_enable_ = enable; }
+  void set_reset_pin(GPIOPin *pin) { this->reset_pin_ = pin; }
+  void set_reset_timing(uint32_t pulse_ms, uint32_t boot_delay_ms) {
+    this->reset_pulse_ms_ = pulse_ms;
+    this->boot_delay_ms_ = boot_delay_ms;
+  }
   void set_tag_duty_cycle(uint32_t enable_ms, uint32_t disable_ms) {
     this->tag_rf_enable_ms_ = enable_ms;
     this->tag_rf_disable_ms_ = disable_ms;
@@ -92,7 +99,7 @@ class RYUW122Component : public uart::UARTDevice, public Component {
   } setup_state_{SetupState::BEGIN};
 
   void advance_setup_();
-  void enqueue_command_(const std::string &cmd);
+  void enqueue_command_(const std::string &cmd, uint8_t retries = 0);
   void send_next_command_();
   void process_line_(const std::string &line);
   void handle_ok_();
@@ -112,6 +119,12 @@ class RYUW122Component : public uart::UARTDevice, public Component {
   static const uint32_t MIN_COMMAND_INTERVAL_MS = 120;
   static const size_t MAX_QUEUE_SIZE = 4;
   uint8_t consecutive_timeouts_{0};
+
+  // Hardware reset (NRST is active low)
+  GPIOPin *reset_pin_{nullptr};
+  uint32_t reset_pulse_ms_{100};
+  uint32_t boot_delay_ms_{1000};
+  static const uint8_t SETUP_RETRIES = 2;  // 3 attempts per setup command
 
   // Config
   RYUW122Mode mode_{RYUW122_MODE_TAG};

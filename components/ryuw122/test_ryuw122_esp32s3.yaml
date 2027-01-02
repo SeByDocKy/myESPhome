@@ -3,9 +3,11 @@
 # To test the other side, flash a second board with the TAG block below (commented out).
 #
 # Wiring (ESP32-S3-DevKitC-1, UART1):
-#   RYUW122 TXD -> GPIO18 (ESP RX)
+#   RYUW122 TXD -> GPIO16 (ESP RX)
 #   RYUW122 RXD -> GPIO17 (ESP TX)
-#   RYUW122 VDD -> 3V3, GND -> GND
+#   RYUW122 NRST -> GPIO5 (required on ESP32: the module may stay silent without a reset pulse)
+#   RYUW122 VDD -> 3V3 (no regulator on the module, never 5 V), GND -> GND
+#   PA7 (RF status output) is left unconnected
 
 substitutions:
   name: uwb-anchor
@@ -34,16 +36,20 @@ ota:
 external_components:
   - source: github://SeByDocKy/myESPhome
     components: [ryuw122]
+    refresh: 0s
 
 uart:
   id: uart_uwb
   tx_pin: GPIO17
-  rx_pin: GPIO18
+  rx_pin:
+    number: GPIO16
+    mode: INPUT_PULLUP
   baud_rate: 115200
 
 ryuw122:
   id: uwb
   uart_id: uart_uwb
+  reset_pin: GPIO5
   mode: ANCHOR
   network_id: "REYAX123"
   address: "ANCHOR01"

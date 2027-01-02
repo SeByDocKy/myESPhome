@@ -1,7 +1,7 @@
 import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.components import uart
-from esphome import automation
+from esphome import automation, pins
 from esphome.const import CONF_ID, CONF_ADDRESS, CONF_MODE, CONF_CHANNEL, CONF_TRIGGER_ID
 
 CODEOWNERS = ["@SeByDocKy"]
@@ -37,6 +37,9 @@ CONF_ON_ANCHOR_RCV = "on_anchor_rcv"
 CONF_ON_TAG_RCV = "on_tag_rcv"
 CONF_TAG_ADDRESS = "tag_address"
 CONF_PAYLOAD = "payload"
+CONF_RESET_PIN = "reset_pin"
+CONF_RESET_DURATION = "reset_duration"
+CONF_BOOT_DELAY = "boot_delay"
 
 MODES = {
     "TAG": 0,
@@ -91,6 +94,13 @@ CONFIG_SCHEMA = (
             cv.Optional(CONF_CALIBRATION, default=0): cv.int_range(
                 min=-100, max=100
             ),
+            cv.Optional(CONF_RESET_PIN): pins.gpio_output_pin_schema,
+            cv.Optional(
+                CONF_RESET_DURATION, default="100ms"
+            ): cv.positive_time_period_milliseconds,
+            cv.Optional(
+                CONF_BOOT_DELAY, default="1s"
+            ): cv.positive_time_period_milliseconds,
             cv.Optional(CONF_RSSI_ENABLE, default=True): cv.boolean,
             cv.Optional(CONF_TAG_RF_ENABLE_MS, default=0): cv.int_range(
                 min=0, max=28000
@@ -139,6 +149,15 @@ async def to_code(config):
     cg.add(var.set_tx_power(config[CONF_TX_POWER]))
     cg.add(var.set_calibration(config[CONF_CALIBRATION]))
     cg.add(var.set_rssi_enable(config[CONF_RSSI_ENABLE]))
+    if CONF_RESET_PIN in config:
+        pin = await cg.gpio_pin_expression(config[CONF_RESET_PIN])
+        cg.add(var.set_reset_pin(pin))
+    cg.add(
+        var.set_reset_timing(
+            config[CONF_RESET_DURATION].total_milliseconds,
+            config[CONF_BOOT_DELAY].total_milliseconds,
+        )
+    )
     cg.add(
         var.set_tag_duty_cycle(
             config[CONF_TAG_RF_ENABLE_MS], config[CONF_TAG_RF_DISABLE_MS]
