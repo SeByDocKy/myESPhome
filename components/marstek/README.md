@@ -462,6 +462,57 @@ polling requests of the current cycle, as single-register writes (function code 
 away and the values read back are ignored for a few seconds, so that the entity does not jump back while the battery
 applies the command.
 
+## Power outputs (control loops)
+
+The `output` platform exposes the charge and discharge power as two float outputs (0.0 .. 1.0), the form expected by
+a regulator such as [`dualpidplug`](../dualpidplug/README.md) (zero injection from a grid meter).
+
+> **Important: set `auto_rs485_control: true` to use the outputs.** The battery ignores the power commands outside
+> the RS485 control mode. The default is `false`: the outputs then do nothing (a warning is logged) unless the
+> `rs485_control_mode` switch has been turned on by hand, and the mode is not restored if the battery leaves it.
+
+```yaml
+marstek:
+  id: battery
+  model: e_v3
+  modbus_controller_id: marstek_mbc
+  auto_rs485_control: true   # REQUIRED for the power outputs (default: false)
+  max_charge_power: 800      # W of charge_power at 1.0
+  max_discharge_power: 800   # W of discharge_power at 1.0
+
+output:
+  - platform: marstek
+    charge_power:
+      id: battery_charge_output
+    discharge_power:
+      id: battery_discharge_output
+```
+
+| Hub option | Default | Description |
+|---|---|---|
+| `max_charge_power` | model maximum | Power (W) of `charge_power` at 1.0. At most 1500 W (A), 2500 W (D, E) |
+| `max_discharge_power` | model maximum | Same for `discharge_power` |
+| `power_step` | `1` | The requested power is rounded to a multiple of this (W) |
+
+The request is `discharge - charge`, written as:
+
+| Request | Registers written |
+|---|---|
+| charge | 42020 (power), then 42010 = `charge` |
+| discharge | 42021 (power), then 42010 = `discharge` |
+| zero | 42010 = `standby` |
+
+- Only the values that change are written. Nothing is written before the first non zero request.
+- Turning the `rs485_control_mode` switch off gives the battery back to its own logic (a pending stop is sent
+  first). The next non zero output takes the control again when `auto_rs485_control` is on.
+- If the battery leaves the RS485 control mode (reboot, app) or comes back online while a request is running,
+  the request is written again.
+- The HA integration uses 50 W steps for the power registers; the component writes 1 W by default. If your battery
+  does not follow small changes, set `power_step: 50`.
+- The outputs have **not been tested on a battery** yet.
+
+Complete example: [`test_dualpidplug_marstek.yaml`](../dualpidplug/test_dualpidplug_marstek.yaml).
+
 ## Multiple batteries
 
 One `modbus_controller` (and its `modbus` bus) per battery address, and one `marstek` hub per battery.

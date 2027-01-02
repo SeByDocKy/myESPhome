@@ -19,10 +19,24 @@ Any component exposing two power outputs works.
 
 | Component | `charge_power` / `discharge_power` outputs |
 |---|---|
-| `samduo`, `zensdk`, `anker_solix`, `indevolt`, `hibattery`, `ecoflow_stream` | yes |
-| `marstek`, `indevolt_modbus` | not yet (they are driven through `number` / `select`) |
+| `samduo`, `zensdk`, `anker_solix`, `marstek`, `indevolt`, `hibattery`, `ecoflow_stream` | yes |
+| `indevolt_modbus` | not yet (driven through `number` / `select`) |
 | `bluetti` | no power setpoint available |
 | `jackerysv3` | only `max_output_power`, no charge power |
+
+**Marstek:** set `auto_rs485_control: true` in the `marstek:` hub (default `false`), otherwise the battery ignores
+the commands of the regulator. Also give it back on release:
+
+```yaml
+marstek:
+  # ...
+  auto_rs485_control: true   # required
+
+dualpidplug:
+  # ...
+  on_release:
+    - switch.turn_off: rs485_control_mode
+```
 
 ## Sign conventions
 
@@ -61,6 +75,7 @@ Complete, standalone examples:
 - [`test_dualpidplug_samduo.yaml`](test_dualpidplug_samduo.yaml)
 - [`test_dualpidplug_zensdk.yaml`](test_dualpidplug_zensdk.yaml)
 - [`test_dualpidplug_anker_solix.yaml`](test_dualpidplug_anker_solix.yaml)
+- [`test_dualpidplug_marstek.yaml`](test_dualpidplug_marstek.yaml)
 
 ## Hub options
 

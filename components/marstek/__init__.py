@@ -35,6 +35,9 @@ CONF_MARSTEK_ID = "marstek_id"
 CONF_MODEL = "model"
 CONF_SLOW_MODBUS_CONTROLLER_ID = "slow_modbus_controller_id"
 CONF_AUTO_RS485_CONTROL = "auto_rs485_control"
+CONF_MAX_CHARGE_POWER = "max_charge_power"
+CONF_MAX_DISCHARGE_POWER = "max_discharge_power"
+CONF_POWER_STEP = "power_step"
 
 MODELS = tuple(REGISTERS)  # a, d, e_v12, e_v3
 
@@ -43,7 +46,22 @@ PLATFORMS = ("sensor", "binary_sensor", "text_sensor", "number", "switch", "sele
 
 ModbusController = modbus_controller.ModbusController
 
-CONFIG_SCHEMA = cv.Schema(
+def _model_max_power(model):
+    """Largest charge / discharge power the model accepts (range of the set_charge_power register)."""
+    return int(REGISTERS[model]["number"]["set_charge_power"]["max"])
+
+
+def _validate_power_limits(config):
+    limit = _model_max_power(config[CONF_MODEL])
+    for key in (CONF_MAX_CHARGE_POWER, CONF_MAX_DISCHARGE_POWER):
+        if key not in config:
+            config[key] = limit
+        elif config[key] > limit:
+            raise cv.Invalid(f"The Marstek {MODEL_NAMES[config[CONF_MODEL]]} accepts at most {limit} W", path=[key])
+    return config
+
+
+HUB_SCHEMA = cv.Schema(
     {
         cv.GenerateID(): cv.declare_id(MarstekHub),
         # Register map of the battery: a (Venus A), d (Venus D), e_v12 (Venus E v1/v2), e_v3 (Venus E v3)
@@ -55,8 +73,15 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Optional(CONF_SLOW_MODBUS_CONTROLLER_ID): cv.use_id(ModbusController),
         # Enable the RS485 control mode (register 42000) automatically before writing a command register
         cv.Optional(CONF_AUTO_RS485_CONTROL, default=False): cv.boolean,
+        # Used by the `output` platform only: power (W) of an output at 1.0. Default: the maximum of the model
+        cv.Optional(CONF_MAX_CHARGE_POWER): cv.int_range(min=1),
+        cv.Optional(CONF_MAX_DISCHARGE_POWER): cv.int_range(min=1),
+        # Used by the `output` platform only: the requested power is rounded to a multiple of this (W)
+        cv.Optional(CONF_POWER_STEP, default=1): cv.int_range(min=1, max=100),
     }
 )
+
+CONFIG_SCHEMA = cv.All(HUB_SCHEMA, _validate_power_limits)
 
 
 async def to_code(config):
@@ -71,6 +96,9 @@ async def to_code(config):
 
     cg.add(var.set_model(MODEL_NAMES[config[CONF_MODEL]]))
     cg.add(var.set_auto_rs485_control(config[CONF_AUTO_RS485_CONTROL]))
+    cg.add(var.set_max_charge_power(config[CONF_MAX_CHARGE_POWER]))
+    cg.add(var.set_max_discharge_power(config[CONF_MAX_DISCHARGE_POWER]))
+    cg.add(var.set_power_step(config[CONF_POWER_STEP]))
 
 
 # ---------------------------------------------------------------------------

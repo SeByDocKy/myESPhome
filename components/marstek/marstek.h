@@ -35,6 +35,10 @@ static constexpr uint16_t REG_RS485_CONTROL_MODE = 42000;
 static constexpr uint16_t RS485_CONTROL_ENABLE = 21930;
 static constexpr uint16_t RS485_CONTROL_DISABLE = 21947;
 static constexpr uint16_t REG_CONTROLLED_LAST = 42999;
+// Registers driven by the `output` platform
+static constexpr uint16_t REG_FORCE_MODE = 42010;
+static constexpr uint16_t REG_SET_CHARGE_POWER = 42020;
+static constexpr uint16_t REG_SET_DISCHARGE_POWER = 42021;
 // Battery SOC: exists on every model, read by the hub to know that the battery answers (connection sensor)
 static constexpr uint16_t REG_BATTERY_SOC = 32104;
 
@@ -153,6 +157,7 @@ class MarstekHub : public Component {
   void dump_config() override;
   /// Runs before the controllers' setup(), which builds their read ranges from the items registered so far
   float get_setup_priority() const override { return setup_priority::DATA + 1.0f; }
+  void loop() override;
 
   // ---- Configuration (called by the generated code)
   void set_controller(ModbusController *controller) { this->controller_ = controller; }
@@ -160,7 +165,16 @@ class MarstekHub : public Component {
   void set_model(const char *model) { this->model_ = model; }
   void set_auto_rs485_control(bool enable) { this->auto_rs485_control_ = enable; }
   /// Called by the rs485_control_mode switch when it reads the register back
-  void set_rs485_enabled(bool enabled) { this->rs485_enabled_ = enabled; }
+  void set_rs485_enabled(bool enabled);
+  void set_max_charge_power(uint16_t watts) { this->max_charge_power_ = watts; }
+  void set_max_discharge_power(uint16_t watts) { this->max_discharge_power_ = watts; }
+  void set_power_step(uint16_t watts) { this->power_step_ = watts; }
+
+  // ---- Power control (`output` platform)
+  void enable_power_control() { this->power_control_ = true; }
+  /// `fraction` (0..1) of the maximum charge or discharge power. Applied in loop(), so that the two outputs
+  /// written one after the other give a single request.
+  void set_power_fraction(bool charging, float fraction);
 
   /// Register an entity with the controller that polls it (`slow`: the slower one, when there is one)
   void add_item(SensorItem *item, bool slow);
@@ -175,12 +189,32 @@ class MarstekHub : public Component {
 
  protected:
   void set_connected_(bool connected);
+  /// Write the registers that differ from what the battery was last told
+  void apply_power_();
+  /// Forget what the battery was told: everything is written again
+  void resend_power_();
 
   ModbusController *controller_{nullptr};
   ModbusController *slow_controller_{nullptr};
   const char *model_{""};
   bool auto_rs485_control_{false};
   bool rs485_enabled_{false};
+
+  bool power_control_{false};
+  bool power_dirty_{false};
+  bool power_ignored_warned_{false};
+  uint16_t max_charge_power_{0};
+  uint16_t max_discharge_power_{0};
+  uint16_t power_step_{1};
+  float charge_fraction_{0.0f};
+  float discharge_fraction_{0.0f};
+  // Last values written; -1: unknown
+  int32_t sent_force_mode_{-1};
+  int32_t sent_charge_power_{-1};
+  int32_t sent_discharge_power_{-1};
+  uint32_t rs485_write_time_{0};
+  bool rs485_written_{false};
+  MarstekDepReader rs485_reader_;
 
   MarstekDepReader heartbeat_reader_;  // battery SOC: its first reply tells that the battery answers
   MarstekWriter rs485_writer_;
