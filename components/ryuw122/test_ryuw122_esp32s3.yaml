@@ -1,0 +1,93 @@
+# Test configuration for the ryuw122 component (REYAX RYUW122 UWB module) on an ESP32-S3.
+# The ESP32-S3 acts as the ANCHOR: it polls a TAG and publishes distance / RSSI / last payload.
+# To test the other side, flash a second board with the TAG block below (commented out).
+#
+# Wiring (ESP32-S3-DevKitC-1, UART1):
+#   RYUW122 TXD -> GPIO18 (ESP RX)
+#   RYUW122 RXD -> GPIO17 (ESP TX)
+#   RYUW122 VDD -> 3V3, GND -> GND
+
+substitutions:
+  name: uwb-anchor
+
+esphome:
+  name: ${name}
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  framework:
+    type: esp-idf
+
+logger:
+  level: DEBUG
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+api:
+
+ota:
+  - platform: esphome
+
+external_components:
+  - source: github://SeByDocKy/myESPhome
+    components: [ryuw122]
+
+uart:
+  id: uart_uwb
+  tx_pin: GPIO17
+  rx_pin: GPIO18
+  baud_rate: 115200
+
+ryuw122:
+  id: uwb
+  uart_id: uart_uwb
+  mode: ANCHOR
+  network_id: "REYAX123"
+  address: "ANCHOR01"
+  password: "FABC0002EEDCAA90FABC0002EEDCAA90"
+  channel: 5
+  bandwidth: 850KBPS
+  tx_power: 5
+  calibration: 0
+  rssi_enable: true
+  on_anchor_rcv:
+    - logger.log:
+        format: "TAG %s -> '%s' distance=%.1f cm rssi=%d dBm"
+        args: ["tag_address.c_str()", "payload.c_str()", "distance", "rssi"]
+
+  # --- TAG side (flash on the second board instead of the ANCHOR block above) ---
+  # mode: TAG
+  # address: "TAG00001"
+  # tag_rf_enable_ms: 0
+  # tag_rf_disable_ms: 0
+  # on_tag_rcv:
+  #   - logger.log:
+  #       format: "ANCHOR -> '%s' rssi=%d dBm"
+  #       args: ["payload.c_str()", "rssi"]
+
+sensor:
+  - platform: ryuw122
+    ryuw122_id: uwb
+    distance:
+      name: ${name}_distance
+    rssi:
+      name: ${name}_rssi
+
+text_sensor:
+  - platform: ryuw122
+    ryuw122_id: uwb
+    last_data:
+      name: ${name}_last_data
+
+# Poll the TAG every second: each exchange triggers a distance measurement.
+# Keep the payload length difference between ANCHOR and TAG <= 3 bytes.
+interval:
+  - interval: 1s
+    then:
+      - ryuw122.anchor_send:
+          id: uwb
+          tag_address: "TAG00001"
+          payload: "PING"
