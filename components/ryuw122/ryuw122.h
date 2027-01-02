@@ -110,6 +110,8 @@ class RYUW122Component : public uart::UARTDevice, public Component {
   uint32_t last_command_sent_ms_{0};
   uint32_t command_timeout_ms_{1500};
   static const uint32_t MIN_COMMAND_INTERVAL_MS = 120;
+  static const size_t MAX_QUEUE_SIZE = 4;
+  uint8_t consecutive_timeouts_{0};
 
   // Config
   RYUW122Mode mode_{RYUW122_MODE_TAG};

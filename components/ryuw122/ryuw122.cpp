@@ -81,10 +81,12 @@ void RYUW122Component::advance_setup_() {
       this->setup_state_ = SetupState::SET_TAGD;
       break;
     case SetupState::SET_TAGD:
-      // Only meaningful in TAG mode, but harmless to set regardless.
-      snprintf(buf, sizeof(buf), "AT+TAGD=%u,%u", (unsigned) this->tag_rf_enable_ms_,
-               (unsigned) this->tag_rf_disable_ms_);
-      this->enqueue_command_(buf);
+      // AT+TAGD only applies to the TAG role, do not send it in ANCHOR / SLEEP mode.
+      if (this->mode_ == RYUW122_MODE_TAG) {
+        snprintf(buf, sizeof(buf), "AT+TAGD=%u,%u", (unsigned) this->tag_rf_enable_ms_,
+                 (unsigned) this->tag_rf_disable_ms_);
+        this->enqueue_command_(buf);
+      }
       this->setup_state_ = SetupState::DONE;
       break;
     case SetupState::DONE:
@@ -144,7 +146,8 @@ void RYUW122Component::loop() {
       } else {
         // Guard against a runaway buffer (e.g. noise on the line);
         // drop and resync on the next newline.
-        ESP_LOGW(TAG, "RX buffer overflow, discarding line");
+        ESP_LOGW(TAG, "RX buffer overflow, discarding line (first bytes: %s) - check baud rate and wiring",
+                 format_hex_pretty(reinterpret_cast<const uint8_t *>(this->rx_buffer_.data()), 16).c_str());
         this->rx_buffer_.clear();
       }
     }
@@ -156,6 +159,10 @@ void RYUW122Component::loop() {
     ESP_LOGW(TAG, "Timeout waiting for response to: %s",
              this->command_queue_.empty() ? "?" : this->command_queue_.front().command.c_str());
     this->waiting_for_response_ = false;
+    if (++this->consecutive_timeouts_ == 3) {
+      ESP_LOGE(TAG, "No valid reply from the module after 3 commands: check power (3V3), TX/RX crossing "
+                    "(ESP TX -> module RXD, ESP RX -> module TXD), common GND and the module baud rate");
+    }
     if (!this->command_queue_.empty())
       this->command_queue_.pop_front();
     // Setup commands still need to progress even after a timeout, otherwise
@@ -173,6 +180,8 @@ void RYUW122Component::loop() {
 
 void RYUW122Component::process_line_(const std::string &line) {
   ESP_LOGV(TAG, "RX: %s", line.c_str());
+  if (line[0] == '+')
+    this->consecutive_timeouts_ = 0;
 
   if (line == "+OK") {
     this->handle_ok_();
@@ -243,6 +252,7 @@ void RYUW122Component::handle_anchor_rcv_(const std::string &line) {
     return;
   }
   std::string tag_address = rest.substr(0, comma1);
+  tag_address.erase(0, tag_address.find_first_not_of(' '));  // the datasheet example has a space after '='
 
   size_t comma2 = rest.find(',', comma1 + 1);
   if (comma2 == std::string::npos) {
@@ -355,6 +365,14 @@ void RYUW122Component::tag_send(const std::string &payload) {
     ESP_LOGE(TAG, "tag_send: payload too long (%zu bytes, max 12)", payload.size());
     return;
   }
+  if (this->setup_state_ != SetupState::DONE) {
+    ESP_LOGW(TAG, "tag_send: module configuration not finished, command dropped");
+    return;
+  }
+  if (this->command_queue_.size() >= MAX_QUEUE_SIZE) {
+    ESP_LOGW(TAG, "tag_send: command queue full (module not answering?), command dropped");
+    return;
+  }
   char buf[48];
   snprintf(buf, sizeof(buf), "AT+TAG_SEND=%zu,%s", payload.size(), payload.c_str());
   this->enqueue_command_(buf);
@@ -367,6 +385,14 @@ void RYUW122Component::anchor_send(const std::string &tag_address, const std::st
   }
   if (payload.size() > 12) {
     ESP_LOGE(TAG, "anchor_send: payload too long (%zu bytes, max 12)", payload.size());
+    return;
+  }
+  if (this->setup_state_ != SetupState::DONE) {
+    ESP_LOGW(TAG, "anchor_send: module configuration not finished, command dropped");
+    return;
+  }
+  if (this->command_queue_.size() >= MAX_QUEUE_SIZE) {
+    ESP_LOGW(TAG, "anchor_send: command queue full (module not answering?), command dropped");
     return;
   }
   char buf[64];
