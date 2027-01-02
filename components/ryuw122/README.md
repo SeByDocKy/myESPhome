@@ -143,6 +143,7 @@ Sends are ignored until the module configuration is finished, and at most 4 comm
 Complete, ready to flash examples on an ESP32-S3:
 
 - [test_ryuw122_esp32s3.yaml](test_ryuw122_esp32s3.yaml): ANCHOR that polls a TAG and publishes distance, RSSI and last payload (the TAG variant is given as comments).
+- [test_ryuw122_esp32s3_tag.yaml](test_ryuw122_esp32s3_tag.yaml): the matching TAG (stores a payload with `tag_send` and answers the ANCHOR). Flash it on a second board.
 
 ## Troubleshooting
 
