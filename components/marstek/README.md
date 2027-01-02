@@ -142,6 +142,21 @@ Ready-made packages with **every** entity of a model are in `code/` (`device_mar
 `tools/gen_yaml.py`), with a test YAML per model and transport (`test_marstek_<model>_tcp.yaml`,
 `test_marstek_<model>_rtu.yaml`). Keep the entities you need.
 
+The packages are read-only by default (`auto_rs485_control: false`). To drive the battery (for instance with the
+power outputs), set the package var `marstek_auto_rs485_control: 'true'`:
+
+```yaml
+packages:
+  venus:
+    url: https://github.com/SeByDocKy/myESPhome
+    ref: main
+    files:
+      - path: 'code/device_marstek.yaml'
+        vars:
+          # ... marstek_name, marstek_id, marstek_model, ...
+          marstek_auto_rs485_control: 'true'   # required by the power outputs
+```
+
 ### Hub options
 
 | Option | Default | Description |

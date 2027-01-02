@@ -66,6 +66,7 @@ packages:
           marstek_modbus_address: '1'
           marstek_fast_update_interval: '10s'
           marstek_slow_update_interval: '60s'
+          marstek_auto_rs485_control: 'false'   # 'true' to drive the battery (outputs, dualpidplug)
 
 sensor:
   - platform: wifi_signal

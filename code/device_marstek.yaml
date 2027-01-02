@@ -4,7 +4,11 @@
 # Keep the entities you need: the battery answers one request at a time, so every entity declared is one more
 # register to poll.
 # Package vars: marstek_name, marstek_id, marstek_model (a, d, e_v12 or e_v3), marstek_modbus_controller (id of the
-# modbus bus), marstek_modbus_address, marstek_fast_update_interval, marstek_slow_update_interval.
+# modbus bus), marstek_modbus_address, marstek_fast_update_interval, marstek_slow_update_interval,
+# marstek_auto_rs485_control (optional, default false: 'true' to drive the battery, e.g. with the outputs).
+
+defaults:
+  marstek_auto_rs485_control: 'false'
 
 globals:
   - id: ${marstek_name}_energy_yesterday_global
@@ -46,7 +50,7 @@ marstek:
   slow_modbus_controller_id: ${marstek_name}_slow_modbus_controller
   # Enable the RS485 control mode (register 42000) before the first write of a command register (force mode,
   # charge / discharge power...). Leave it false to read only.
-  auto_rs485_control: false
+  auto_rs485_control: ${marstek_auto_rs485_control}
 
 sensor:
   - platform: marstek
