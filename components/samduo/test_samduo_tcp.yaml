@@ -1,0 +1,125 @@
+# Complete standalone test of the samduo component over TCP (no package needed).
+substitutions:
+  name: test-samduo-tcp
+  battery_ip: 192.168.1.70  # IP address of the battery (set a DHCP reservation)
+
+esphome:
+  name: ${name}
+  min_version: 2026.12.0
+
+esp32:
+  board: esp32-s3-devkitc-1  # adapt to your board
+  framework:
+    type: esp-idf
+
+logger:
+  level: DEBUG
+
+api:
+
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+external_components:
+  - source: github://SeByDocKy/myESPhome@main
+    components: [samduo]
+    refresh: 10s
+
+tcp_uart:
+  id: samduo_uart
+  host: ${battery_ip}
+  port: 3335
+  timeout: 60s
+
+samduo:
+  id: samduo_1
+  uart_id: samduo_uart
+  framing: json
+  poll_interval: 5s
+  max_charge_power: 800
+  max_discharge_power: 800
+  control_timeout: 90s
+  keepalive_interval: 30s
+
+sensor:
+  - platform: samduo
+    ac:
+      grid_power:
+        name: ${name}_grid_power
+      offgrid_power:
+        name: ${name}_offgrid_power
+      grid_voltage:
+        name: ${name}_grid_voltage
+      offgrid_voltage:
+        name: ${name}_offgrid_voltage
+      grid_frequency:
+        name: ${name}_grid_frequency
+      energy_charged:
+        name: ${name}_energy_charged
+      energy_discharged:
+        name: ${name}_energy_discharged
+    battery:
+      soc:
+        name: ${name}_soc
+      soh:
+        name: ${name}_soh
+      voltage:
+        name: ${name}_voltage
+    temperature_1:
+      name: ${name}_temperature_1
+    temperature_2:
+      name: ${name}_temperature_2
+    inverter_state:
+      name: ${name}_inverter_state
+    error_code:
+      name: ${name}_error_code
+    control_time_left:
+      name: ${name}_control_time_left
+
+text_sensor:
+  - platform: samduo
+    serial_number:
+      name: ${name}_serial_number
+    inverter_status:
+      name: ${name}_inverter_status
+    battery_status:
+      name: ${name}_battery_status
+    inverter_version:
+      name: ${name}_inverter_version
+    bms_version:
+      name: ${name}_bms_version
+    ems_version:
+      name: ${name}_ems_version
+
+binary_sensor:
+  - platform: samduo
+    connected:
+      name: ${name}_connected
+    external_control_blocked:
+      name: ${name}_external_control_blocked
+
+number:
+  - platform: samduo
+    power_setpoint:
+      name: ${name}_power_setpoint
+
+switch:
+  - platform: samduo
+    backup:
+      name: ${name}_backup
+
+button:
+  - platform: samduo
+    release_control:
+      name: ${name}_release_control
+
+output:
+  - platform: samduo
+    charge_power:
+      id: samduo_charge_output
+    discharge_power:
+      id: samduo_discharge_output
