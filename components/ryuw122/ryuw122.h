@@ -115,8 +115,9 @@ class RYUW122Component : public uart::UARTDevice, public Component {
   std::deque<RYUW122PendingCommand> command_queue_;
   bool waiting_for_response_{false};
   uint32_t last_command_sent_ms_{0};
-  uint32_t command_timeout_ms_{1500};
-  static const uint32_t MIN_COMMAND_INTERVAL_MS = 120;
+  uint32_t command_timeout_ms_{1000};
+  // The module may still be writing its flash after a +OK: a command sent too early is dropped or corrupted.
+  static const uint32_t MIN_COMMAND_INTERVAL_MS = 300;
   static const size_t MAX_QUEUE_SIZE = 4;
   uint8_t consecutive_timeouts_{0};
 

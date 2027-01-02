@@ -169,8 +169,14 @@ void RYUW122Component::loop() {
   // Command response timeout: don't get stuck forever if the module
   // never replies (e.g. wrong baud rate, module asleep).
   if (this->waiting_for_response_ && (millis() - this->last_command_sent_ms_ > this->command_timeout_ms_)) {
-    ESP_LOGW(TAG, "Timeout waiting for response to: %s",
-             this->command_queue_.empty() ? "?" : this->command_queue_.front().command.c_str());
+    bool will_retry = !this->command_queue_.empty() && this->command_queue_.front().retries_left > 0;
+    // A first timeout that is followed by a retry is expected on a busy module: keep it quiet.
+    if (will_retry) {
+      ESP_LOGD(TAG, "Timeout waiting for response to: %s, retrying", this->command_queue_.front().command.c_str());
+    } else {
+      ESP_LOGW(TAG, "Timeout waiting for response to: %s",
+               this->command_queue_.empty() ? "?" : this->command_queue_.front().command.c_str());
+    }
     this->waiting_for_response_ = false;
     if (++this->consecutive_timeouts_ == 3) {
       ESP_LOGE(TAG, "No valid reply from the module after 3 attempts: check power (3V3), TX/RX crossing "
@@ -242,11 +248,21 @@ void RYUW122Component::handle_ok_() {
 }
 
 void RYUW122Component::handle_err_(const std::string &line) {
+  this->waiting_for_response_ = false;
+  // +ERR=1 (no CRLF) and +ERR=2 (head is not "AT") mean the command reached the module corrupted or truncated,
+  // typically because it was busy: retry the same command instead of dropping it.
+  bool transmission_error = line == "+ERR=1" || line == "+ERR=2";
+  if (transmission_error && !this->command_queue_.empty() && this->command_queue_.front().retries_left > 0) {
+    this->command_queue_.front().retries_left--;
+    ESP_LOGD(TAG, "Module reported %s for: %s, retrying", line.c_str(),
+             this->command_queue_.front().command.c_str());
+    return;
+  }
+
   ESP_LOGW(TAG, "Module reported error: %s (last command: %s)", line.c_str(),
            this->command_queue_.empty() ? "?" : this->command_queue_.front().command.c_str());
   if (!this->command_queue_.empty())
     this->command_queue_.pop_front();
-  this->waiting_for_response_ = false;
 
   if (this->setup_state_ != SetupState::DONE) {
     this->advance_setup_();
