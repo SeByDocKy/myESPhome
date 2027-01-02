@@ -43,10 +43,19 @@ static const char *request_name(RequestKind kind) {
 }
 
 void SamduoComponent::setup() {
+#ifdef USE_SWITCH
+  if (this->samduo_sign_switch_ != nullptr) {
+    this->samduo_sign_ = this->samduo_sign_switch_->get_initial_state_with_restore_mode().value_or(false);
+    this->samduo_sign_switch_->publish_state(this->samduo_sign_);
+  }
+#endif
 #ifdef USE_NUMBER
   if (this->power_number_ != nullptr) {
-    this->power_number_->traits.set_min_value(-float(this->max_discharge_power_));
-    this->power_number_->traits.set_max_value(float(this->max_charge_power_));
+    // Symmetric range: Home Assistant only reads it on connection, so it must not depend on the sign switch.
+    // set_power_setpoint() clamps to the real charge / discharge limits.
+    const float limit = std::max(this->max_charge_power_, this->max_discharge_power_);
+    this->power_number_->traits.set_min_value(-limit);
+    this->power_number_->traits.set_max_value(limit);
     this->power_number_->publish_state(0);
   }
 #endif
@@ -217,10 +226,11 @@ void SamduoComponent::handle_message_(const std::string &message) {
         return v.is<float>() ? v.as<float>() * scale + 0.0f : NAN;  // + 0.0f: no "-0"
       };
       const float grid_power = value("inv_gridp", -1.0f);
+      this->grid_power_ = grid_power;
+      this->offgrid_power_ = value("inv_offgridp", -1.0f);
       const float soc = value("bms_soc", 0.1f);
       const float state = value("inv_state", 1.0f);
-      this->publish_sensor_(SENSOR_GRID_POWER, grid_power);
-      this->publish_sensor_(SENSOR_OFFGRID_POWER, value("inv_offgridp", -1.0f));
+      this->publish_power_sensors_();
       this->publish_sensor_(SENSOR_GRID_VOLTAGE, value("inv_gridv", 0.1f));
       this->publish_sensor_(SENSOR_OFFGRID_VOLTAGE, value("inv_offgridv", 0.1f));
       this->publish_sensor_(SENSOR_GRID_FREQUENCY, value("inv_gridf", 0.1f));
@@ -307,6 +317,7 @@ void SamduoComponent::set_online_(bool online) {
 #endif
   if (!online) {
     // Do not leave stale measurements, a regulation loop would keep acting on them.
+    this->grid_power_ = this->offgrid_power_ = NAN;
     for (uint8_t kind = 0; kind < SENSOR_COUNT; kind++)
       this->publish_sensor_(kind, NAN);
     this->clear_tracking_();
@@ -426,17 +437,34 @@ void SamduoComponent::publish_text_(uint8_t kind, const std::string &value) {
 void SamduoComponent::publish_setpoint_(float value) {
 #ifdef USE_NUMBER
   if (this->power_number_ != nullptr)
-    this->power_number_->publish_state(value);
+    this->power_number_->publish_state(value * this->sign_() + 0.0f);  // + 0.0f: no "-0"
 #endif
+}
+
+void SamduoComponent::publish_power_sensors_() {
+  this->publish_sensor_(SENSOR_GRID_POWER, this->grid_power_ * this->sign_() + 0.0f);
+  this->publish_sensor_(SENSOR_OFFGRID_POWER, this->offgrid_power_ * this->sign_() + 0.0f);
+}
+
+void SamduoComponent::set_samduo_sign(bool samduo_sign) {
+  if (samduo_sign == this->samduo_sign_)
+    return;
+  this->samduo_sign_ = samduo_sign;
+  // Only the display changes: the battery keeps doing the same thing.
+  this->publish_setpoint_(this->setpoint_);
+  if (this->online_)
+    this->publish_power_sensors_();
 }
 
 void SamduoComponent::dump_config() {
   ESP_LOGCONFIG(TAG,
                 "SAMDUO battery:\n"
                 "  Framing: %s\n"
+                "  Power sign: %s\n"
                 "  Max charge / discharge: %u / %u W\n"
                 "  Control timeout: %" PRIu32 " s, keepalive: %" PRIu32 " ms",
-                this->framing_ == FRAMING_RS485 ? "rs485" : "json", this->max_charge_power_,
+                this->framing_ == FRAMING_RS485 ? "rs485" : "json",
+                this->samduo_sign_ ? "SAMDUO (+ discharge)" : "+ charge", this->max_charge_power_,
                 this->max_discharge_power_, this->control_timeout_s_, this->keepalive_ms_);
   LOG_UPDATE_INTERVAL(this);
 }

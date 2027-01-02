@@ -112,6 +112,8 @@ switch:
   - platform: samduo
     backup:
       name: ${name}_backup
+    samduo_sign:
+      name: ${name}_samduo_sign
 
 button:
   - platform: samduo

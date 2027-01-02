@@ -26,8 +26,10 @@
 #include "esphome/components/output/float_output.h"
 #endif
 
+#include <cmath>
 #include <string>
 
+#include "esphome/core/preferences.h"
 #include "samduo_protocol.h"
 
 namespace esphome {
@@ -65,8 +67,8 @@ enum TextKind : uint8_t {
 
 enum RequestKind : uint8_t { REQ_NONE, REQ_DATA, REQ_SET_POWER, REQ_GET_POWER, REQ_SET_BACKUP, REQ_GET_BACKUP };
 
-// Sign convention of every power exposed by this component: positive = charging, negative = discharging.
-// The device uses the opposite one, values are negated on the way in and on the way out.
+// Internally every power is positive = charging, negative = discharging; the device uses the opposite and values are
+// negated on the wire. Entities follow the internal convention unless the `samduo_sign` switch is on.
 class SamduoComponent : public PollingComponent, public uart::UARTDevice {
  public:
   void setup() override;
@@ -101,10 +103,15 @@ class SamduoComponent : public PollingComponent, public uart::UARTDevice {
 #endif
 #ifdef USE_SWITCH
   void set_backup_switch(switch_::Switch *s) { this->backup_switch_ = s; }
+  void set_samduo_sign_switch(switch_::Switch *s) { this->samduo_sign_switch_ = s; }
 #endif
 
   // Signed setpoint in W (+ charge, - discharge), clamped to the configured limits.
   void set_power_setpoint(float watts);
+  // Value written to the number entity, in the convention currently selected for the entities.
+  void set_entity_power_setpoint(float watts) { this->set_power_setpoint(watts * this->sign_()); }
+  // true: entities use the SAMDUO convention (positive = discharging).
+  void set_samduo_sign(bool samduo_sign);
   void release_control();
   void set_backup(bool enabled);
   // Fractions 0..1 of the max charge / discharge power; the request is (charge - discharge).
@@ -120,6 +127,8 @@ class SamduoComponent : public PollingComponent, public uart::UARTDevice {
   void publish_sensor_(uint8_t kind, float value);
   void publish_text_(uint8_t kind, const std::string &value);
   void publish_setpoint_(float value);
+  void publish_power_sensors_();
+  float sign_() const { return this->samduo_sign_ ? -1.0f : 1.0f; }
   void evaluate_tracking_(float delivered, float soc, int inverter_state);
   void clear_tracking_();
 
@@ -149,7 +158,10 @@ class SamduoComponent : public PollingComponent, public uart::UARTDevice {
 
   // control state
   bool controlling_{false};
-  int32_t setpoint_{0};  // our sign: + charge
+  int32_t setpoint_{0};  // internal sign: + charge
+  bool samduo_sign_{false};
+  float grid_power_{NAN};  // internal sign
+  float offgrid_power_{NAN};
   bool backup_request_{false};
   uint32_t last_power_ms_{0};
   float charge_fraction_{0.0f};
@@ -181,13 +193,14 @@ class SamduoComponent : public PollingComponent, public uart::UARTDevice {
 #endif
 #ifdef USE_SWITCH
   switch_::Switch *backup_switch_{nullptr};
+  switch_::Switch *samduo_sign_switch_{nullptr};
 #endif
 };
 
 #ifdef USE_NUMBER
 class SamduoPowerNumber : public number::Number, public Parented<SamduoComponent> {
  protected:
-  void control(float value) override { this->parent_->set_power_setpoint(value); }
+  void control(float value) override { this->parent_->set_entity_power_setpoint(value); }
 };
 #endif
 
@@ -196,6 +209,16 @@ class SamduoPowerNumber : public number::Number, public Parented<SamduoComponent
 class SamduoBackupSwitch : public switch_::Switch, public Parented<SamduoComponent> {
  protected:
   void write_state(bool state) override { this->parent_->set_backup(state); }
+};
+
+// Local setting, nothing is sent to the battery. The state is restored from flash at boot.
+class SamduoSignSwitch : public switch_::Switch, public Parented<SamduoComponent> {
+ protected:
+  void write_state(bool state) override {
+    this->parent_->set_samduo_sign(state);
+    this->publish_state(state);
+    global_preferences->sync();  // do not lose it if power is cut before the periodic flash write
+  }
 };
 #endif
 

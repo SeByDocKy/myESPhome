@@ -63,6 +63,9 @@ Check that the power limits are allowed where you live.
 ## Entities
 
 **Power sign: positive = charging, negative = discharging** (the opposite of the SAMDUO specification).
+Turn the `samduo_sign` switch on to get the SAMDUO convention (positive = discharging) instead. It applies to
+`ac.grid_power`, `ac.offgrid_power` and `power_setpoint`, and is kept in flash across reboots. Toggling it does not
+change what the battery is doing. The outputs, `battery_status` and the power limits are not affected.
 
 ### Sensors
 
@@ -99,13 +102,14 @@ Check that the power limits are allowed where you live.
 
 | Key | Notes |
 |---|---|
-| `power_setpoint` | W, takes control of the battery |
+| `power_setpoint` | W, takes control of the battery; range is ± the larger limit, then clamped per direction |
 
 ### Switches
 
 | Key | Notes |
 |---|---|
 | `backup` | off-grid backup output |
+| `samduo_sign` | off by default; on: SAMDUO power sign (positive = discharging) |
 
 ### Buttons
 
