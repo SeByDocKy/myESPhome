@@ -146,8 +146,9 @@ void RYUW122Component::loop() {
       } else {
         // Guard against a runaway buffer (e.g. noise on the line);
         // drop and resync on the next newline.
-        ESP_LOGW(TAG, "RX buffer overflow, discarding line (first bytes: %s) - check baud rate and wiring",
-                 format_hex_pretty(reinterpret_cast<const uint8_t *>(this->rx_buffer_.data()), 16).c_str());
+        char hex[format_hex_pretty_size(16)];
+        format_hex_pretty_to(hex, reinterpret_cast<const uint8_t *>(this->rx_buffer_.data()), 16);
+        ESP_LOGW(TAG, "RX buffer overflow, discarding line (first bytes: %s) - check baud rate and wiring", hex);
         this->rx_buffer_.clear();
       }
     }
@@ -421,7 +422,6 @@ void RYUW122Component::dump_config() {
     ESP_LOGCONFIG(TAG, "  TAG duty cycle: enable=%ums disable=%ums", (unsigned) this->tag_rf_enable_ms_,
                   (unsigned) this->tag_rf_disable_ms_);
   }
-  this->check_uart_settings(115200);
 }
 
 }  // namespace ryuw122
