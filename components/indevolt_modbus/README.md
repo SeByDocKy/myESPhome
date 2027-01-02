@@ -403,6 +403,53 @@ means one write per second: slow the sensor down (`throttle`, `update_interval`)
 for one unit, 0-10800 in parallel) and `realtime_end_soc` (%). They are three separate registers, unlike the HTTP API
 where one command carries the three values: set the power and the SOC before the order.
 
+## Power outputs (control loops)
+
+The `output` platform exposes the charge and discharge power as two float outputs (0.0 .. 1.0), the form expected by
+a regulator such as [`dualpidplug`](../dualpidplug/README.md). It uses the real-time control registers.
+
+> **Important: set `auto_realtime_control: true` to use the outputs.** The real-time commands only act in the
+> `Real-time control` system mode. The default is `false`: the outputs then do nothing (a warning is logged) unless
+> `system_mode` has been set to `Real-time control` by hand.
+
+```yaml
+indevolt_modbus:
+  id: ind
+  modbus_controller_id: ind_fast
+  auto_realtime_control: true   # REQUIRED for the power outputs (default: false)
+  max_charge_power: 800         # W of charge_power at 1.0
+  max_discharge_power: 800      # W of discharge_power at 1.0
+
+output:
+  - platform: indevolt_modbus
+    charge_power:
+      id: battery_charge_output
+    discharge_power:
+      id: battery_discharge_output
+```
+
+| Hub option | Default | Description |
+|---|---|---|
+| `auto_realtime_control` | `false` | Select the `Real-time control` mode (1144 = 4) before a power command |
+| `max_charge_power` | `800` | Power (W) of `charge_power` at 1.0, up to 10800 |
+| `max_discharge_power` | `800` | Same for `discharge_power` |
+| `charge_end_soc` | `100` | End SOC (%) written to 1152 with a charge command |
+| `discharge_end_soc` | `10` | End SOC (%) written to 1152 with a discharge command |
+
+The request is `discharge - charge`: end SOC (1152), power (1151), then the order (1150: standby, charge, discharge).
+
+- Only the values that change are written, **one register at a time**, each one after the previous frame has left:
+  the queue does not grow, the latest value wins.
+- The battery wants at least 1 s between two requests, so a change takes effect after one to a few seconds. Do not
+  feed a regulator faster than that (`throttle: 3s` on the meter).
+- Nothing is written before the first non zero request.
+- While a request is running with `auto_realtime_control: true`, a mode changed from the INDEVOLT app is taken back:
+  stop the regulator (or select the mode from ESPHome) first.
+- Selecting another `system_mode` (`Self-consumption`) gives the battery back: a running request is first stopped.
+- The outputs have **not been tested on a battery**.
+
+Complete example: [`test_dualpidplug_indevolt_modbus.yaml`](../dualpidplug/test_dualpidplug_indevolt_modbus.yaml).
+
 ## Limits and warnings
 
 - **Untested on hardware** by the author: the register table is taken from the documentation only. Start read-only

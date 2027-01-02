@@ -33,6 +33,11 @@ CONF_SLOW_MODBUS_CONTROLLER_ID = "slow_modbus_controller_id"
 CONF_POWER_GRID = "power_grid"
 CONF_POWER_GRID_INVERT = "power_grid_invert"
 CONF_POWER_GRID_ENABLE_METER = "power_grid_enable_meter"
+CONF_AUTO_REALTIME_CONTROL = "auto_realtime_control"
+CONF_MAX_CHARGE_POWER = "max_charge_power"
+CONF_MAX_DISCHARGE_POWER = "max_discharge_power"
+CONF_CHARGE_END_SOC = "charge_end_soc"
+CONF_DISCHARGE_END_SOC = "discharge_end_soc"
 
 ModbusController = modbus_controller.ModbusController
 
@@ -52,6 +57,15 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Optional(CONF_POWER_GRID_INVERT, default=False): cv.boolean,
         # Write MeterState = 1 (meter connected) before the first value, after every reconnection
         cv.Optional(CONF_POWER_GRID_ENABLE_METER, default=True): cv.boolean,
+        # The options below are used by the `output` platform only.
+        # Select the "Real-time control" system mode (register 1144) before a power command
+        cv.Optional(CONF_AUTO_REALTIME_CONTROL, default=False): cv.boolean,
+        # Power (W) of an output at 1.0
+        cv.Optional(CONF_MAX_CHARGE_POWER, default=800): cv.int_range(min=1, max=10800),
+        cv.Optional(CONF_MAX_DISCHARGE_POWER, default=800): cv.int_range(min=1, max=10800),
+        # End SOC (%) sent with a charge / discharge command (register 1152)
+        cv.Optional(CONF_CHARGE_END_SOC, default=100): cv.int_range(min=0, max=100),
+        cv.Optional(CONF_DISCHARGE_END_SOC, default=10): cv.int_range(min=0, max=100),
     }
 )
 
@@ -65,6 +79,11 @@ async def to_code(config):
     if CONF_SLOW_MODBUS_CONTROLLER_ID in config:
         slow = await cg.get_variable(config[CONF_SLOW_MODBUS_CONTROLLER_ID])
         cg.add(var.set_slow_controller(slow))
+    cg.add(var.set_auto_realtime_control(config[CONF_AUTO_REALTIME_CONTROL]))
+    cg.add(var.set_max_charge_power(config[CONF_MAX_CHARGE_POWER]))
+    cg.add(var.set_max_discharge_power(config[CONF_MAX_DISCHARGE_POWER]))
+    cg.add(var.set_charge_end_soc(config[CONF_CHARGE_END_SOC]))
+    cg.add(var.set_discharge_end_soc(config[CONF_DISCHARGE_END_SOC]))
     if CONF_POWER_GRID in config:
         grid = await cg.get_variable(config[CONF_POWER_GRID])
         cg.add(var.set_power_grid_sensor(grid))

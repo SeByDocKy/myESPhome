@@ -6,7 +6,11 @@
 # Keep the entities you need: the battery answers one request at a time (1 s minimum between two requests), so every
 # entity declared is one more register to poll, and the numbers / selects / switches write to the battery.
 # Package vars: indevolt_name, indevolt_id, indevolt_modbus_controller (id of the modbus bus), indevolt_modbus_address,
-# indevolt_fast_update_interval, indevolt_slow_update_interval.
+# indevolt_fast_update_interval, indevolt_slow_update_interval, indevolt_auto_realtime_control (optional, default
+# false: 'true' to drive the battery with the outputs).
+
+defaults:
+  indevolt_auto_realtime_control: 'false'
 
 external_components:
   - source: github://SeByDocKy/myESPhome
@@ -28,6 +32,8 @@ indevolt_modbus:
   id: ${indevolt_id}
   modbus_controller_id: ${indevolt_name}_fast_modbus_controller
   slow_modbus_controller_id: ${indevolt_name}_slow_modbus_controller
+  # Select the "Real-time control" mode before a power command of the outputs
+  auto_realtime_control: ${indevolt_auto_realtime_control}
   # Grid meter measured by this ESP32, written straight to the battery meter register (see the README)
   # power_grid: grid_power
 

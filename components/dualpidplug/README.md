@@ -19,8 +19,7 @@ Any component exposing two power outputs works.
 
 | Component | `charge_power` / `discharge_power` outputs |
 |---|---|
-| `samduo`, `zensdk`, `anker_solix`, `marstek`, `indevolt`, `hibattery`, `ecoflow_stream` | yes |
-| `indevolt_modbus` | not yet (driven through `number` / `select`) |
+| `samduo`, `zensdk`, `anker_solix`, `marstek`, `indevolt`, `indevolt_modbus`, `hibattery`, `ecoflow_stream` | yes |
 | `bluetti` | no power setpoint available |
 | `jackerysv3` | only `max_output_power`, no charge power |
 
@@ -37,6 +36,9 @@ dualpidplug:
   on_release:
     - switch.turn_off: rs485_control_mode
 ```
+
+**Indevolt (Modbus):** set `auto_realtime_control: true` in the `indevolt_modbus:` hub (default `false`), give the
+battery back with `select.set` (`system_mode` = `Self-consumption`) in `on_release`, and throttle the meter to 3 s.
 
 ## Sign conventions
 
@@ -76,6 +78,7 @@ Complete, standalone examples:
 - [`test_dualpidplug_zensdk.yaml`](test_dualpidplug_zensdk.yaml)
 - [`test_dualpidplug_anker_solix.yaml`](test_dualpidplug_anker_solix.yaml)
 - [`test_dualpidplug_marstek.yaml`](test_dualpidplug_marstek.yaml)
+- [`test_dualpidplug_indevolt_modbus.yaml`](test_dualpidplug_indevolt_modbus.yaml)
 
 ## Hub options
 

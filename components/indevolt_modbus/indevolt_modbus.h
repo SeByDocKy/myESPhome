@@ -37,6 +37,12 @@ static constexpr uint16_t REG_HEARTBEAT = 6563;
 // Grid meter registers (read / write): MeterState (0 = disconnected, 1 = connected) and MeterPu (signed 32-bit, W)
 static constexpr uint16_t REG_METER_STATE = 1246;
 static constexpr uint16_t REG_METER_POWER = 1247;
+// Real-time control, driven by the `output` platform
+static constexpr uint16_t REG_SYSTEM_MODE = 1144;
+static constexpr uint16_t REG_REALTIME_ORDER = 1150;
+static constexpr uint16_t REG_REALTIME_POWER = 1151;
+static constexpr uint16_t REG_REALTIME_END_SOC = 1152;
+static constexpr uint16_t SYSTEM_MODE_REALTIME = 4;
 
 class IndevoltModbusHub;
 
@@ -168,6 +174,17 @@ class IndevoltModbusHub : public Component {
   void set_power_grid_enable_meter(bool enable) { this->power_grid_enable_meter_ = enable; }
 #endif
 
+  // ---- Power control (`output` platform)
+  void set_auto_realtime_control(bool enable) { this->auto_realtime_control_ = enable; }
+  void set_max_charge_power(uint16_t watts) { this->max_charge_power_ = watts; }
+  void set_max_discharge_power(uint16_t watts) { this->max_discharge_power_ = watts; }
+  void set_charge_end_soc(uint16_t soc) { this->charge_end_soc_ = soc; }
+  void set_discharge_end_soc(uint16_t soc) { this->discharge_end_soc_ = soc; }
+  void enable_power_control() { this->power_control_ = true; }
+  /// `fraction` (0..1) of the maximum charge or discharge power. Applied in loop(), one register at a time.
+  void set_power_fraction(bool charging, float fraction);
+  void loop() override;
+
   /// Queue a "write single register" (FC 0x06)
   void write_register(uint16_t reg, uint16_t value);
   /// Queue a "write multiple registers" (FC 0x10), used for the 32-bit values
@@ -175,6 +192,12 @@ class IndevoltModbusHub : public Component {
 
  protected:
   void set_connected_(bool connected);
+  /// Write the next register that differs from what the battery was last told
+  void apply_power_();
+  /// Forget what the battery was told: everything is written again
+  void resend_power_();
+  /// Send a register of the power control and wait for its frame to leave before the next one
+  void send_power_register_(uint16_t reg, uint16_t value);
 #ifdef USE_SENSOR
   void on_power_grid_(float value);
   void flush_power_grid_();
@@ -185,6 +208,26 @@ class IndevoltModbusHub : public Component {
 
   IndevoltModbusDepReader heartbeat_reader_;  // BatteryState: its first reply tells that the battery answers
   IndevoltModbusWriter writer_;
+
+  bool power_control_{false};
+  bool auto_realtime_control_{false};
+  bool power_dirty_{false};
+  bool power_ignored_warned_{false};
+  uint16_t max_charge_power_{800};
+  uint16_t max_discharge_power_{800};
+  uint16_t charge_end_soc_{100};
+  uint16_t discharge_end_soc_{10};
+  float charge_fraction_{0.0f};
+  float discharge_fraction_{0.0f};
+  // Last values written (or read, for the system mode); -1: unknown
+  int32_t system_mode_{-1};
+  int32_t sent_order_{-1};
+  int32_t sent_power_{-1};
+  int32_t sent_end_soc_{-1};
+  int32_t power_in_flight_{-1};  // register whose frame has not left yet
+  uint32_t mode_write_time_{0};
+  bool mode_written_{false};
+  IndevoltModbusDepReader mode_reader_;
 
   bool connected_{false};
   bool connected_known_{false};
