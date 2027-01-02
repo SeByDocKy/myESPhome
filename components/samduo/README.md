@@ -44,7 +44,7 @@ samduo:
   framing: json
 ```
 
-Full standalone examples: `test_samduo_tcp.yaml`, `test_samduo_rs485.yaml`. Entity package: `code/device_samduo.yaml`.
+Full standalone examples: `test_samduo_tcp.yaml`, `test_samduo_rs485.yaml`, `test_samduo_zeroinjection.yaml`. Entity package: `code/device_samduo.yaml`.
 
 | Option | Default | Description |
 |---|---|---|
@@ -265,7 +265,10 @@ time:
 
 ### Zero injection from a grid meter
 
-The meter here comes from Home Assistant, positive when importing. The script releases the battery if the meter
+For a complete regulator (PID, deadband, SOC limits, meter watchdog) use the
+[`dualpidplug`](../dualpidplug/README.md) component: see `test_samduo_zeroinjection.yaml`.
+
+A lighter version, without an extra component, is shown below. The meter here comes from Home Assistant, positive when importing. The script releases the battery if the meter
 stops reporting: without it, the last setpoint would be refreshed for ever.
 
 ```yaml
