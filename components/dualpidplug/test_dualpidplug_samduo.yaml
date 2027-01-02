@@ -1,0 +1,158 @@
+# dualpidplug + SAMDUO Nex E6000
+# Zero injection / self-consumption regulator. HEMS Managed must be off in the SAMDUO app.
+# Nothing is sent to the battery until the `activation` switch is on.
+# Sign convention: battery power > 0 = charge, < 0 = discharge. Grid power > 0 = import.
+substitutions:
+  name: test-dualpidplug-samduo
+  battery_ip: 192.168.1.70  # set a DHCP reservation
+  grid_power_entity: sensor.grid_power  # your meter in Home Assistant, W, positive when importing
+
+esphome:
+  name: ${name}
+  min_version: 2026.12.0
+
+esp32:
+  board: esp32-s3-devkitc-1  # adapt to your board
+  framework:
+    type: esp-idf
+
+logger:
+
+api:
+
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+external_components:
+  - source: github://SeByDocKy/myESPhome@main
+    components: [samduo, dualpidplug]
+    refresh: 10s
+
+# --- battery: the only brand specific part ------------------------------------
+tcp_uart:
+  id: samduo_uart
+  host: ${battery_ip}
+  port: 3335
+  timeout: 60s
+
+samduo:
+  id: battery
+  uart_id: samduo_uart
+  framing: json
+  max_charge_power: 800
+  max_discharge_power: 800
+
+output:
+  - platform: samduo
+    charge_power:
+      id: battery_charge_output
+    discharge_power:
+      id: battery_discharge_output
+
+# --- regulator ----------------------------------------------------------------
+dualpidplug:
+  id: regulator
+  input_id: grid_power_meter                       # W, one regulation step per new value
+  charging_output_id: battery_charge_output        # 0..1 of max_charging_power
+  discharging_output_id: battery_discharge_output  # 0..1 of max_discharging_power
+  battery_soc_id: battery_soc                      # optional
+  max_charging_power: 800                          # W, same value as the battery component
+  max_discharging_power: 800                       # W, same value as the battery component
+  meter_timeout: 30s                               # meter silent: 0 W, then on_release
+  idle_confirm: 3s
+
+  # Give the battery back when the regulator is switched off or the meter is lost
+  on_release:
+    - button.press: battery_release
+
+sensor:
+  - platform: samduo
+    battery:
+      soc:
+        id: battery_soc
+        name: ${name}_soc
+
+  - platform: homeassistant
+    id: grid_power_meter
+    entity_id: ${grid_power_entity}
+
+  - platform: dualpidplug
+    dualpidplug_id: regulator
+    error:
+      name: ${name}_error
+    input:
+      name: ${name}_grid_input
+    target:
+      name: ${name}_target
+    charging_power:
+      name: ${name}_charging_power
+    discharging_power:
+      name: ${name}_discharging_power
+
+text_sensor:
+  - platform: dualpidplug
+    dualpidplug_id: regulator
+    mode:
+      name: ${name}_mode
+
+binary_sensor:
+  - platform: dualpidplug
+    dualpidplug_id: regulator
+    deadband:
+      name: ${name}_deadband
+    meter_lost:
+      name: ${name}_meter_lost
+
+number:
+  - platform: dualpidplug
+    dualpidplug_id: regulator
+    setpoint:
+      name: ${name}_setpoint
+    kp:
+      name: ${name}_kp
+    ki:
+      name: ${name}_ki
+    kd:
+      name: ${name}_kd
+    min_charging_power:
+      name: ${name}_min_charging_power
+    max_charging_power:
+      name: ${name}_max_charging_power
+    min_discharging_power:
+      name: ${name}_min_discharging_power
+    max_discharging_power:
+      name: ${name}_max_discharging_power
+    self_consumption:
+      name: ${name}_self_consumption
+    delta_idle_charging:
+      name: ${name}_delta_idle_charging
+    delta_idle_discharging:
+      name: ${name}_delta_idle_discharging
+    min_soc:
+      name: ${name}_min_soc
+    max_soc:
+      name: ${name}_max_soc
+
+switch:
+  - platform: dualpidplug
+    dualpidplug_id: regulator
+    activation:
+      name: ${name}_activation
+    manual_override:
+      name: ${name}_manual_override
+    pid_mode:
+      name: ${name}_pid_mode
+    allow_charging:
+      name: ${name}_allow_charging
+    allow_discharging:
+      name: ${name}_allow_discharging
+
+button:
+  - platform: samduo
+    release_control:
+      id: battery_release
+      name: ${name}_release_control

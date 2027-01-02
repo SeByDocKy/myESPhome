@@ -1,0 +1,160 @@
+# dualpidplug + Anker SOLIX (Modbus RS485)
+# Zero injection / self-consumption regulator. Not validated on hardware in RTU mode, see the anker_solix README.
+# Nothing is sent to the battery until the `activation` switch is on.
+# Sign convention: battery power > 0 = charge, < 0 = discharge. Grid power > 0 = import.
+substitutions:
+  name: test-dualpidplug-anker_solix
+  grid_power_entity: sensor.grid_power  # your meter in Home Assistant, W, positive when importing
+
+esphome:
+  name: ${name}
+  min_version: 2026.11.0
+
+esp32:
+  board: esp32-s3-devkitc-1  # adapt to your board
+  framework:
+    type: esp-idf
+
+logger:
+
+api:
+
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+external_components:
+  - source: github://SeByDocKy/myESPhome@main
+    components: [anker_solix, dualpidplug]
+    refresh: 10s
+
+# --- battery: the only brand specific part ------------------------------------
+uart:
+  id: uart_rs485
+  tx_pin: GPIO17
+  rx_pin: GPIO16
+  baud_rate: 9600  # as shown by the Anker app
+
+modbus:
+  id: modbus_rs485
+  uart_id: uart_rs485
+
+modbus_controller:
+  - id: anker_mbc
+    address: 1
+    modbus_id: modbus_rs485
+    update_interval: 5s
+
+anker_solix:
+  id: battery
+  model: max_ac
+  modbus_controller_id: anker_mbc
+  # Power setpoints are only applied in the "Third-Party Controlled" mode
+  auto_third_party_control: true
+  max_charge_power: 800
+  max_discharge_power: 800
+
+output:
+  - platform: anker_solix
+    charge_power:
+      id: battery_charge_output
+    discharge_power:
+      id: battery_discharge_output
+
+# --- regulator ----------------------------------------------------------------
+dualpidplug:
+  id: regulator
+  input_id: grid_power_meter                       # W, one regulation step per new value
+  charging_output_id: battery_charge_output        # 0..1 of max_charging_power
+  discharging_output_id: battery_discharge_output  # 0..1 of max_discharging_power
+  battery_soc_id: battery_soc                      # optional
+  max_charging_power: 800                          # W, same value as the battery component
+  max_discharging_power: 800                       # W, same value as the battery component
+  meter_timeout: 30s                               # meter silent: 0 W, then on_release
+  idle_confirm: 3s
+
+
+sensor:
+  - platform: anker_solix
+    battery:
+      soc:
+        id: battery_soc
+        name: ${name}_soc
+
+  - platform: homeassistant
+    id: grid_power_meter
+    entity_id: ${grid_power_entity}
+
+  - platform: dualpidplug
+    dualpidplug_id: regulator
+    error:
+      name: ${name}_error
+    input:
+      name: ${name}_grid_input
+    target:
+      name: ${name}_target
+    charging_power:
+      name: ${name}_charging_power
+    discharging_power:
+      name: ${name}_discharging_power
+
+text_sensor:
+  - platform: dualpidplug
+    dualpidplug_id: regulator
+    mode:
+      name: ${name}_mode
+
+binary_sensor:
+  - platform: dualpidplug
+    dualpidplug_id: regulator
+    deadband:
+      name: ${name}_deadband
+    meter_lost:
+      name: ${name}_meter_lost
+
+number:
+  - platform: dualpidplug
+    dualpidplug_id: regulator
+    setpoint:
+      name: ${name}_setpoint
+    kp:
+      name: ${name}_kp
+    ki:
+      name: ${name}_ki
+    kd:
+      name: ${name}_kd
+    min_charging_power:
+      name: ${name}_min_charging_power
+    max_charging_power:
+      name: ${name}_max_charging_power
+    min_discharging_power:
+      name: ${name}_min_discharging_power
+    max_discharging_power:
+      name: ${name}_max_discharging_power
+    self_consumption:
+      name: ${name}_self_consumption
+    delta_idle_charging:
+      name: ${name}_delta_idle_charging
+    delta_idle_discharging:
+      name: ${name}_delta_idle_discharging
+    min_soc:
+      name: ${name}_min_soc
+    max_soc:
+      name: ${name}_max_soc
+
+switch:
+  - platform: dualpidplug
+    dualpidplug_id: regulator
+    activation:
+      name: ${name}_activation
+    manual_override:
+      name: ${name}_manual_override
+    pid_mode:
+      name: ${name}_pid_mode
+    allow_charging:
+      name: ${name}_allow_charging
+    allow_discharging:
+      name: ${name}_allow_discharging
