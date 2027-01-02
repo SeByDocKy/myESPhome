@@ -15,6 +15,7 @@
 #include <vector>
 #include <string>
 #include <deque>
+#include <utility>
 
 namespace esphome {
 namespace ryuw122 {
@@ -32,6 +33,7 @@ enum RYUW122Mode {
 struct RYUW122PendingCommand {
   std::string command;
   uint8_t retries_left{0};  // extra attempts after a timeout (setup commands only)
+  bool is_setup{false};     // part of the boot configuration (reported in the initialization summary)
 };
 
 class RYUW122Component : public uart::UARTDevice, public Component {
@@ -101,6 +103,8 @@ class RYUW122Component : public uart::UARTDevice, public Component {
   void advance_setup_();
   void enqueue_command_(const std::string &cmd, uint8_t retries = 0);
   void send_next_command_();
+  void complete_front_command_(bool ok);
+  void check_setup_complete_();
   void process_line_(const std::string &line);
   void handle_ok_();
   void handle_err_(const std::string &line);
@@ -110,6 +114,11 @@ class RYUW122Component : public uart::UARTDevice, public Component {
   // UART RX buffering
   std::string rx_buffer_;
   static const size_t MAX_RX_BUFFER = 256;
+
+  // Boot configuration report
+  std::vector<std::pair<std::string, bool>> setup_results_;
+  uint8_t pending_setup_commands_{0};
+  bool setup_summary_logged_{false};
 
   // Outgoing command queue / rate limiting
   std::deque<RYUW122PendingCommand> command_queue_;

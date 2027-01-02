@@ -147,6 +147,18 @@ Complete, ready to flash examples on an ESP32-S3:
 
 ## Troubleshooting
 
+At the end of the boot configuration, a summary of every step is logged once at `INFO` level:
+
+```
+[I][ryuw122]: Initialization complete: 10/10 steps OK
+[I][ryuw122]:   [OK]     AT
+[I][ryuw122]:   [OK]     AT+MODE=1
+[I][ryuw122]:   [OK]     AT+NETWORKID=REYAX123
+...
+```
+
+If a step fails, the summary is logged as a warning and the failed steps are marked `[FAILED]`.
+
 | Log | Meaning |
 |---|---|
 | `Timeout waiting for response to: AT` | The module does not answer. Check power, wiring, baud rate and `reset_pin`. |

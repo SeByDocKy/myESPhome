@@ -102,7 +102,6 @@ void RYUW122Component::advance_setup_() {
       this->setup_state_ = SetupState::DONE;
       break;
     case SetupState::DONE:
-      ESP_LOGCONFIG(TAG, "RYUW122 configuration complete");
       break;
   }
 }
@@ -112,7 +111,49 @@ void RYUW122Component::advance_setup_() {
 // ----------------------------------------------------------------------
 
 void RYUW122Component::enqueue_command_(const std::string &cmd, uint8_t retries) {
-  this->command_queue_.push_back({cmd, retries});
+  bool is_setup = retries > 0;  // only the boot configuration commands are retried
+  if (is_setup)
+    this->pending_setup_commands_++;
+  this->command_queue_.push_back({cmd, retries, is_setup});
+}
+
+// Removes the command at the front of the queue once it is finished (answered or given up) and records
+// the outcome of the boot configuration commands for the initialization summary.
+void RYUW122Component::complete_front_command_(bool ok) {
+  if (this->command_queue_.empty())
+    return;
+  const RYUW122PendingCommand &cmd = this->command_queue_.front();
+  if (cmd.is_setup) {
+    this->setup_results_.emplace_back(cmd.command, ok);
+    if (this->pending_setup_commands_ > 0)
+      this->pending_setup_commands_--;
+  }
+  this->command_queue_.pop_front();
+}
+
+// Logs, once and at INFO level, the result of every step of the boot configuration.
+void RYUW122Component::check_setup_complete_() {
+  if (this->setup_summary_logged_ || this->setup_state_ != SetupState::DONE || this->pending_setup_commands_ != 0)
+    return;
+  this->setup_summary_logged_ = true;
+
+  size_t ok_count = 0;
+  for (const auto &r : this->setup_results_)
+    ok_count += r.second ? 1 : 0;
+  size_t total = this->setup_results_.size();
+
+  if (ok_count == total) {
+    ESP_LOGI(TAG, "Initialization complete: %u/%u steps OK", (unsigned) ok_count, (unsigned) total);
+  } else {
+    ESP_LOGW(TAG, "Initialization finished with errors: %u/%u steps OK", (unsigned) ok_count, (unsigned) total);
+  }
+  for (const auto &r : this->setup_results_) {
+    if (r.second) {
+      ESP_LOGI(TAG, "  [OK]     %s", r.first.c_str());
+    } else {
+      ESP_LOGW(TAG, "  [FAILED] %s", r.first.c_str());
+    }
+  }
 }
 
 void RYUW122Component::send_next_command_() {
@@ -187,8 +228,7 @@ void RYUW122Component::loop() {
       // The module can be busy writing its flash: retry the same command.
       this->command_queue_.front().retries_left--;
     } else {
-      if (!this->command_queue_.empty())
-        this->command_queue_.pop_front();
+      this->complete_front_command_(false);
       // Setup commands still need to progress even after a timeout, otherwise
       // a single dropped reply would stall configuration forever.
       if (this->setup_state_ != SetupState::DONE)
@@ -197,6 +237,7 @@ void RYUW122Component::loop() {
   }
 
   this->send_next_command_();
+  this->check_setup_complete_();
 }
 
 // ----------------------------------------------------------------------
@@ -238,8 +279,7 @@ void RYUW122Component::process_line_(const std::string &line) {
 }
 
 void RYUW122Component::handle_ok_() {
-  if (!this->command_queue_.empty())
-    this->command_queue_.pop_front();
+  this->complete_front_command_(true);
   this->waiting_for_response_ = false;
 
   if (this->setup_state_ != SetupState::DONE) {
@@ -261,8 +301,7 @@ void RYUW122Component::handle_err_(const std::string &line) {
 
   ESP_LOGW(TAG, "Module reported error: %s (last command: %s)", line.c_str(),
            this->command_queue_.empty() ? "?" : this->command_queue_.front().command.c_str());
-  if (!this->command_queue_.empty())
-    this->command_queue_.pop_front();
+  this->complete_front_command_(false);
 
   if (this->setup_state_ != SetupState::DONE) {
     this->advance_setup_();
